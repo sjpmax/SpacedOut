@@ -9,7 +9,9 @@ public class PlayerController : MonoBehaviour
     public bool magnetBootsOn = true;
     public float bootAttractionForce = 400f;
     public float AttractionCheckDistance = 5f;
-    public float rotationAlignmentSpeed = 30f;
+    public float rotationAlignmentSpeed = 30f; 
+    public bool canToggleBoots = false;
+    private bool hasTriedToToggle = false;
 
     // NEW: Stability settings
     public float groundNormalSmoothSpeed = 40f; // Smooth out normal changes
@@ -27,6 +29,7 @@ public class PlayerController : MonoBehaviour
     private Vector3 lastGroundNormal = Vector3.up;
     private Vector3 targetGroundNormal = Vector3.up; // NEW: Target to smooth towards
     private Vector3 smoothedGroundNormal = Vector3.up; // NEW: Smoothed normal
+
 
     void Awake()
     {
@@ -101,7 +104,16 @@ public class PlayerController : MonoBehaviour
 
     private void ToggleGravityBoots()
     {
+        if (!hasTriedToToggle)
+        {
+            hasTriedToToggle = true;
+            DialogueManager.Instance.ShowDorkMessage("boots_locked_oops", 5f);
+            // After showing the message, unlock them
+            Invoke("UnlockBoots", 6f);
+        return;
+        }
         magnetBootsOn = !magnetBootsOn;
+        return;
     }
 
     private void CheckGround()
@@ -140,7 +152,7 @@ public class PlayerController : MonoBehaviour
         RaycastHit hit;
         if (Physics.Raycast(transform.position, direction, out hit, AttractionCheckDistance))
         {
-            if (hit.collider.gameObject.layer == LayerMask.NameToLayer("Ground"))
+            if (hit.collider.gameObject.layer == LayerMask.NameToLayer("MainPlatform"))
             {
                 if (hit.distance < closestDistance)
                 {

@@ -18,7 +18,7 @@
     },
     {
       "key": "tutorial_awakening_5",
-      "value": "Your cryo-pod had magnet boots. This is great because humans like you tend to fly off in space and die. I can't have that. '"
+      "value": "Your cryo-pod came equipped with magnetic boots. Essential safety equipment for beings with your... limited spatial awareness.  Without them, you'll drift off and become a meat popsicle again. Archives indicate that your species eat those. Perhaps you are what you eat and you ate too many?"
     },
     {
       "key": "tutorial_oxygen_explanation",
@@ -83,6 +83,14 @@
     {
       "key": "mystery_hint_1",
       "value": "That debris... it looks familiar somehow.  Have we seen this before?"
+    },
+    {
+      "key": "boots_locked_oops",
+      "value": "I said press G you imbec... oh my. Someone forgot to unlock the boots. Standby."
+    },
+    {
+      "key": "boots_now_unlocked",
+      "value": "Try pressing G now. Boot controls enabled. This never happened."
     }
   ]
 }
