@@ -29,6 +29,8 @@ public class PlayerController : MonoBehaviour
     private Vector3 lastGroundNormal = Vector3.up;
     private Vector3 targetGroundNormal = Vector3.up; // NEW: Target to smooth towards
     private Vector3 smoothedGroundNormal = Vector3.up; // NEW: Smoothed normal
+    private RaycastHit bestHit;
+    private bool foundGround; // so we can read it in FixedUpdate
 
 
     void Awake()
@@ -64,33 +66,43 @@ public class PlayerController : MonoBehaviour
 
     void FixedUpdate()
     {
+        // Detect ground and smooth normals
         CheckGround();
-
-        // NEW: Smooth the ground normal changes
         SmoothGroundNormal();
-
         AlignToSurface();
 
-        // Calculate alignment once for both force and movement
+        // Calculate alignment for movement logic
         float alignmentDot = Vector3.Dot(transform.up, smoothedGroundNormal);
 
-        if (magnetBootsOn && isGrounded && alignmentDot > 0.5f)
+        // --- MAGNET FORCE FIX ---
+        if (magnetBootsOn)
         {
-            rb.AddForce(-transform.up * bootAttractionForce, ForceMode.Acceleration);
+            if (foundGround)
+            {
+                Vector3 attractionDir = (bestHit.point - transform.position).normalized;
+                rb.AddForce(attractionDir * bootAttractionForce, ForceMode.Acceleration);
+                lastGroundNormal = smoothedGroundNormal;
+            }
+            else
+            {
+                rb.AddForce(-lastGroundNormal * (bootAttractionForce * 0.5f), ForceMode.Acceleration);
+            }
         }
 
+        // --- MOVEMENT ---
         Vector3 cameraForward = playerCamera.transform.forward;
         Vector3 cameraRight = playerCamera.transform.right;
 
         Vector3 forward = Vector3.ProjectOnPlane(cameraForward, transform.up).normalized;
         Vector3 right = Vector3.ProjectOnPlane(cameraRight, transform.up).normalized;
 
-        if (alignmentDot > 0.5f) // Use same threshold for consistency
+        if (alignmentDot > 0.5f)
         {
             Vector3 move = right * moveInput.x + forward * moveInput.y;
             rb.MovePosition(rb.position + moveSpeed * Time.fixedDeltaTime * move);
         }
     }
+
 
     private void OnEnable()
     {
@@ -118,22 +130,22 @@ public class PlayerController : MonoBehaviour
 
     private void CheckGround()
     {
-        RaycastHit bestHit = default;
-        bool foundGround = false;
+        bestHit = default;
+        foundGround = false;
         float closestDistance = float.MaxValue;
 
         // Check all directions and find the CLOSEST hit
-        TryFindClosestHit(-transform.up, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit(transform.forward, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit(-transform.forward, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit(transform.right, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit(-transform.right, ref bestHit, ref foundGround, ref closestDistance);
+        TryFindClosestHit(-transform.up, ref closestDistance);
+        TryFindClosestHit(transform.forward, ref closestDistance);
+        TryFindClosestHit(-transform.forward, ref closestDistance);
+        TryFindClosestHit(transform.right, ref closestDistance);
+        TryFindClosestHit(-transform.right, ref closestDistance);
 
         // Diagonal checks
-        TryFindClosestHit((transform.forward - transform.up).normalized, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit((-transform.forward - transform.up).normalized, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit((transform.right - transform.up).normalized, ref bestHit, ref foundGround, ref closestDistance);
-        TryFindClosestHit((-transform.right - transform.up).normalized, ref bestHit, ref foundGround, ref closestDistance);
+        TryFindClosestHit((transform.forward - transform.up).normalized, ref closestDistance);
+        TryFindClosestHit((-transform.forward - transform.up).normalized, ref closestDistance);
+        TryFindClosestHit((transform.right - transform.up).normalized, ref closestDistance);
+        TryFindClosestHit((-transform.right - transform.up).normalized, ref closestDistance);
 
         if (foundGround)
         {
@@ -147,10 +159,10 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    private void TryFindClosestHit(Vector3 direction, ref RaycastHit bestHit, ref bool foundGround, ref float closestDistance)
+
+    private void TryFindClosestHit(Vector3 direction, ref float closestDistance)
     {
-        RaycastHit hit;
-        if (Physics.Raycast(transform.position, direction, out hit, AttractionCheckDistance))
+        if (Physics.Raycast(transform.position, direction, out RaycastHit hit, AttractionCheckDistance))
         {
             if (hit.collider.gameObject.layer == LayerMask.NameToLayer("MainPlatform"))
             {
@@ -163,6 +175,7 @@ public class PlayerController : MonoBehaviour
             }
         }
     }
+
 
     // NEW: Smooth out ground normal changes to prevent jittering
     private void SmoothGroundNormal()
