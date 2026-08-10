@@ -28,6 +28,14 @@ public class DialogueManager : MonoBehaviour
     private Coroutine currentTypewriter;
     private bool isTyping = false;
     private float messageTimer = 0f;
+    private bool waitingForContinue = false;
+    private bool currentWaitForContinue = false;
+    private float currentDuration = 0f;
+
+    // True while any message is either typing or waiting on screen. Callers
+    // (e.g. TutorialManager) can WaitUntil(!IsShowingMessage) to sequence
+    // dialogue at reader pace.
+    public bool IsShowingMessage => isTyping || waitingForContinue || messageTimer > 0f;
 
     void Awake()
     {
@@ -93,7 +101,13 @@ public class DialogueManager : MonoBehaviour
         {
             messageTimer -= Time.deltaTime;
             if (messageTimer <= 0)
+            {
+                // Timer expiration clears both chatter and story dialogue.
+                // Story lines that are waiting for a press auto-advance on
+                // timeout so an idle / away-from-keys player still progresses.
+                waitingForContinue = false;
                 ClearMessage();
+            }
         }
 
         // Fallback: Right-click to skip typing
@@ -105,21 +119,31 @@ public class DialogueManager : MonoBehaviour
 
     private void OnSkipDialogue(InputAction.CallbackContext context)
     {
+        // Two modes:
+        //  - Story dialogue (waitForContinue): C skips typing, then C dismisses.
+        //  - Gameplay chatter (auto-timer): C skips typing only. Never dismisses
+        //    early — chatter clears on its own timer so a press mid-play can't
+        //    accidentally clip DORK before the player registers the message.
         if (isTyping && skipOnClick)
         {
             SkipTypewriter();
         }
+        else if (waitingForContinue)
+        {
+            waitingForContinue = false;
+            ClearMessage();
+        }
     }
 
     // Show DORK message using localization key
-    public void ShowDorkMessage(string messageKey, float duration = 3f)
+    public void ShowDorkMessage(string messageKey, float duration = 3f, bool waitForContinue = false)
     {
         string localizedText = LocalizationManager.Instance.GetText(messageKey);
-        ShowMessage($"> DORK: {localizedText}", duration, MessageType.Normal);
+        ShowMessage($"> DORK: {localizedText}", duration, MessageType.Normal, waitForContinue);
     }
 
     // Show message with type (Normal, Warning, System)
-    public void ShowMessage(string message, float duration = 3f, MessageType type = MessageType.Normal)
+    public void ShowMessage(string message, float duration = 3f, MessageType type = MessageType.Normal, bool waitForContinue = false)
     {
         if (currentTypewriter != null)
         {
@@ -139,12 +163,15 @@ public class DialogueManager : MonoBehaviour
 
         currentFullText = message;
         messageTimer = 0f; // Don't start timer yet
+        waitingForContinue = false;
 
-        currentTypewriter = StartCoroutine(TypewriterEffect(message, defaultTypeSpeed, duration));
+        currentTypewriter = StartCoroutine(TypewriterEffect(message, defaultTypeSpeed, duration, waitForContinue));
     }
 
-    IEnumerator TypewriterEffect(string text, float speed, float displayDuration)
+    IEnumerator TypewriterEffect(string text, float speed, float displayDuration, bool waitForContinue)
     {
+        currentDuration = displayDuration;
+        currentWaitForContinue = waitForContinue;
         isTyping = true;
         dialogueText.text = text;
 
@@ -161,21 +188,37 @@ public class DialogueManager : MonoBehaviour
             yield return new WaitForSeconds(speed);
         }
 
-        isTyping = false;
-
-        // NOW start the display timer after typing is complete
-        messageTimer = displayDuration;
+        FinishTyping();
     }
 
     void SkipTypewriter()
     {
+        // Fast-forward: kill the coroutine so it can't re-hide characters,
+        // then commit the post-typing state (timer or waiting-for-continue).
         if (currentTypewriter != null)
         {
             StopCoroutine(currentTypewriter);
+            currentTypewriter = null;
         }
-
         dialogueText.maxVisibleCharacters = 99999;
+        FinishTyping();
+    }
+
+    void FinishTyping()
+    {
         isTyping = false;
+        // Story dialogue: show the hint and start a fallback timer. Press-C
+        // dismisses early; if the player never presses, the timer clears it.
+        // Chatter: just start the timer.
+        messageTimer = currentDuration;
+        if (currentWaitForContinue)
+        {
+            waitingForContinue = true;
+            dialogueText.text += "\n<size=60%>[press C to continue]</size>";
+            // The typewriter left maxVisibleCharacters at the pre-hint count,
+            // so the appended hint would render invisibly. Uncap it now.
+            dialogueText.maxVisibleCharacters = int.MaxValue;
+        }
     }
 
     void ClearMessage()

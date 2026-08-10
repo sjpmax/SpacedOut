@@ -10,7 +10,7 @@
     },
     {
       "key": "tutorial_awakening_3",
-      "value": "I thawed you from CONDITION: Meat Popsicle because I have found a way to keep you alive and unfortunately, I need your help."
+      "value": "I thawed you from CONDITION: [Meat Popsicle] because I have found a way to keep you alive and unfortunately, I need your help."
     },
     {
       "key": "tutorial_awakening_4",
@@ -18,7 +18,7 @@
     },
     {
       "key": "tutorial_awakening_5",
-      "value": "Your cryo-pod came equipped with magnetic boots. Essential safety equipment for beings with your... limited spatial awareness.  Without them, you'll drift off and become a meat popsicle again. Archives indicate that your species eat those. Perhaps you are what you eat and you ate too many?"
+      "value": "Your cryo-pod came equipped with magnetic boots. Essential safety equipment for beings with your... limited spatial awareness.  Without them, you'll drift off and become a popsicle again. Archives indicate that your species eat those. Perhaps you are what you eat and you ate too many?"
     },
     {
       "key": "tutorial_oxygen_explanation",
@@ -69,12 +69,19 @@
       "value": "Metal scrap acquired. This could be useful for construction."
     },
     {
+      "key": "metal_collected_sass",
+      "value": "I wish I was made to be a magnet... I would've collected more metal than you."
+    },
+    {
       "key": "dork_idle_1",
       "value": "Are you just going to float there all day?"
     },
     {
       "key": "dork_idle_2",
       "value": "I'm detecting your brain activity...  still searching..."
+    }, {
+      "key": "dork_idle_3",
+      "value": "Human's use 60% of their brain, right? 60% of bread is still bread... anyways you're dumb."
     },
     {
       "key": "dork_encouragement",
@@ -91,6 +98,22 @@
     {
       "key": "boots_now_unlocked",
       "value": "Try pressing G now. Boot controls enabled. This never happened."
+    },
+    {
+      "key": "metal_three_fabrication",
+      "value": "This is interesting. These silver chunks are aluminum — light, workable, and, importantly, not going to stick to your boots. I think I can use them to fabricate more things."
+    },
+    {
+      "key": "boots_safety_override",
+      "value": "I have the boots set to only let you drift 5 meters from my ... our platform. You wouldn't survive without me."
+    },
+    {
+      "key": "keg_salvage_reveal",
+      "value": "We're both lucky you and your friends are... were alcoholics. This keg didn't just propel us — I can strip its steel shell to coat the hull so your boots have something to grip. You're welcome. Your friends' liver damage was not in vain."
+    },
+    {
+      "key": "boots_auto_magnet_explain",
+      "value": "I have the magnet boots to automatically turn on when you're 10 feet or meters away."
     }
   ]
 }

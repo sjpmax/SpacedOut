@@ -13,6 +13,8 @@ public class DebrisCollector : MonoBehaviour
 
     void Update()
     {
+        // No collection while the player is horizontal in the pod.
+        if (SleepPod.Instance != null && SleepPod.Instance.IsPlayerInside) return;
         CheckForDebris();
     }
 
@@ -90,15 +92,30 @@ public class DebrisCollector : MonoBehaviour
 
     void CollectMetal(GameObject metalDebris)
     {
-        // Handle metal collection (for crafting)
-        // Add to inventory when inventory system exists
-
-        if (DialogueManager.Instance != null)
+        int metalAfter = 0;
+        if (Inventory.Instance != null)
         {
-            DialogueManager.Instance.ShowDorkMessage("metal_collected", 2f);
+            Inventory.Instance.Add(ItemType.Aluminum, 1);
+            metalAfter = Inventory.Instance.Get(ItemType.Aluminum);
         }
 
-        Debug.Log("Collected metal scrap!");
+        // Story beat at 3 metal: DORK realizes he can fabricate things.
+        // Also unlocks the magnet-boot toggle (canToggleBoots = true) so the
+        // Phase 2 boots-off gameplay becomes available.
+        if (metalAfter == 3)
+        {
+            if (DialogueManager.Instance != null)
+                DialogueManager.Instance.ShowDorkMessage("metal_three_fabrication", 6f);
+            var pc = FindFirstObjectByType<PlayerController>();
+            if (pc != null) pc.UnlockBoots();
+        }
+        else if (DialogueManager.Instance != null)
+        {
+            string key = Random.value < 0.5f ? "metal_collected" : "metal_collected_sass";
+            DialogueManager.Instance.ShowDorkMessage(key, 3f);
+        }
+
+        Debug.Log($"Collected metal scrap! Total: {metalAfter}");
     }
 
     void PlayCollectionEffects()

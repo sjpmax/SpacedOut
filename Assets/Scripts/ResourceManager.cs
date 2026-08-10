@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -5,36 +6,47 @@ using TMPro;
 
 public class ResourceManager : MonoBehaviour
 {
-    public static ResourceManager Instance; // Add singleton
+    public static ResourceManager Instance;
 
     [Header("Survival")]
     public float maxOxygen = 120f;
     public float currentOxygen;
     public float oxygenDrainRate = 1f;
 
-    [Header("UI References")]
+    [Header("UI References (legacy — HUDManager subscribes to OnOxygenChanged directly)")]
     public Slider oxygenBar;
     public TextMeshProUGUI oxygenText;
 
+    public event Action<float, float> OnOxygenChanged;
+
     void Awake()
     {
-        Instance = this; // Set up singleton
+        Instance = this;
     }
 
     void Start()
     {
-        currentOxygen = maxOxygen; // Initialize oxygen!
+        currentOxygen = maxOxygen;
+        OnOxygenChanged?.Invoke(currentOxygen, maxOxygen);
     }
 
     void Update()
     {
-        currentOxygen -= oxygenDrainRate * Time.deltaTime;
+        // Oxygen only drains when the player is out of the sleep pod. SleepPod
+        // is the authoritative "player is active" state; TutorialManager's
+        // awakening flag is a subset of "in pod" and no longer gates drain.
+        bool inPod = SleepPod.Instance != null && SleepPod.Instance.IsPlayerInside;
+        if (!inPod)
+        {
+            float prev = currentOxygen;
+            currentOxygen -= oxygenDrainRate * Time.deltaTime;
+            if (currentOxygen != prev) OnOxygenChanged?.Invoke(currentOxygen, maxOxygen);
+        }
 
-        // Check tutorial state and warn about oxygen
         if (TutorialManager.Instance != null)
             TutorialManager.Instance.OnLowOxygen(currentOxygen);
 
-        UpdateUI(); // Add this line!
+        UpdateUI();
 
         if (currentOxygen <= 0)
             GameOver();
@@ -42,8 +54,10 @@ public class ResourceManager : MonoBehaviour
 
     public void AddOxygen(float amount)
     {
+        float prev = currentOxygen;
         currentOxygen += amount;
         currentOxygen = Mathf.Min(currentOxygen, maxOxygen);
+        if (currentOxygen != prev) OnOxygenChanged?.Invoke(currentOxygen, maxOxygen);
     }
 
     void UpdateUI()
@@ -54,7 +68,6 @@ public class ResourceManager : MonoBehaviour
         if (oxygenText != null)
         {
             string newText = $"{currentOxygen:F0}s";
-    
             oxygenText.text = newText;
         }
     }

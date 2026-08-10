@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,13 +9,24 @@ public class PlayerController : MonoBehaviour
     public bool magnetBootsOn = true;
     public float bootAttractionForce = 400f;
     public float AttractionCheckDistance = 5f;
-    public float rotationAlignmentSpeed = 30f; 
+    public float rotationAlignmentSpeed = 30f;
     public bool canToggleBoots = false;
     private bool hasTriedToToggle = false;
+    private bool hasHeardSafetyOverride = false;
 
-    // NEW: Stability settings
-    public float groundNormalSmoothSpeed = 40f; // Smooth out normal changes
-    public float surfaceChangeThreshold = 0.85f; // Lower = more sensitive to changes
+    // Stability settings
+    public float groundNormalSmoothSpeed = 40f;
+    public float surfaceChangeThreshold = 0.85f;
+
+    [Header("Jump")]
+    public float jumpImpulse = 6f;
+    public float jumpSuppressWindow = 0.2f;
+    public float coyoteTime = 0.1f;
+
+    [Header("Auto-magnet (10ft safety net)")]
+    public float autoMagnetRange = 3f;
+    public float magnetPullAcceleration = 25f;
+    public LayerMask magnetLayerMask = ~0;
 
     private InputSystem_Actions inputActions;
     private Vector2 moveInput;
@@ -27,36 +38,57 @@ public class PlayerController : MonoBehaviour
     private bool isGrounded = true;
     private Vector3 groundNormal = Vector3.up;
     private Vector3 lastGroundNormal = Vector3.up;
-    private Vector3 targetGroundNormal = Vector3.up; // NEW: Target to smooth towards
-    private Vector3 smoothedGroundNormal = Vector3.up; // NEW: Smoothed normal
+    private Vector3 targetGroundNormal = Vector3.up;
+    private Vector3 smoothedGroundNormal = Vector3.up;
     private RaycastHit bestHit;
-    private bool foundGround; // so we can read it in FixedUpdate
+    private bool foundGround;
 
+    private float magnetSuppressUntil = 0f;
+    private float lastGroundedTime = 0f;
+    private float airborneStartTime = -1f;
+    private bool bootsAutoMagnetLineShown = false;
+    private int mainPlatformLayer;
 
     void Awake()
     {
         inputActions = new InputSystem_Actions();
         rb = GetComponent<Rigidbody>();
         playerCamera = GetComponentInChildren<Camera>();
-        
+        mainPlatformLayer = LayerMask.NameToLayer("MainPlatform");
 
         inputActions.Player.Move.performed += ctx => moveInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Move.canceled += ctx => moveInput = Vector2.zero;
         inputActions.Player.Look.performed += ctx => lookInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Look.canceled += ctx => lookInput = Vector2.zero;
         inputActions.Player.ToggleGravityBoots.performed += ctx => ToggleGravityBoots();
+        inputActions.Player.Jump.performed += ctx => TryJump();
 
         Cursor.lockState = CursorLockMode.Locked;
     }
 
+    private bool IsInPod => SleepPod.Instance != null && SleepPod.Instance.IsPlayerInside;
+    private bool IsInventoryOpen => InventoryPanel.Instance != null && InventoryPanel.Instance.IsOpen;
+    private bool IsMovementSuppressed => IsInPod || IsInventoryOpen;
+    private bool IsLookSuppressed => IsInventoryOpen;
+
+    public float podLookConeDegrees = 75f;
+
     void Update()
     {
+        if (IsLookSuppressed) return;
+
         float mouseX = lookInput.x * lookSensitivity;
         float mouseY = lookInput.y * lookSensitivity;
 
         cameraYaw += mouseX;
         cameraPitch -= mouseY;
         cameraPitch = Mathf.Clamp(cameraPitch, -90f, 90f);
+
+        if (IsInPod)
+        {
+            cameraYaw = Mathf.Clamp(cameraYaw, -podLookConeDegrees, podLookConeDegrees);
+            cameraPitch = Mathf.Clamp(cameraPitch, -podLookConeDegrees, podLookConeDegrees);
+        }
 
         Quaternion localYaw = Quaternion.AngleAxis(cameraYaw, Vector3.up);
         Quaternion localPitch = Quaternion.AngleAxis(cameraPitch, Vector3.right);
@@ -66,16 +98,40 @@ public class PlayerController : MonoBehaviour
 
     void FixedUpdate()
     {
-        // Detect ground and smooth normals
+        if (IsInPod)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            return;
+        }
+
         CheckGround();
         SmoothGroundNormal();
         AlignToSurface();
 
-        // Calculate alignment for movement logic
-        float alignmentDot = Vector3.Dot(transform.up, smoothedGroundNormal);
+        // Grounded state bookkeeping for jump/coyote.
+        if (foundGround && Time.time >= magnetSuppressUntil)
+        {
+            if (airborneStartTime > 0f)
+            {
+                float airborneDuration = Time.time - airborneStartTime;
+                if (airborneDuration > 0.5f && !bootsAutoMagnetLineShown)
+                {
+                    bootsAutoMagnetLineShown = true;
+                    if (DialogueManager.Instance != null)
+                        DialogueManager.Instance.ShowDorkMessage("boots_auto_magnet_explain", 5f);
+                }
+                airborneStartTime = -1f;
+            }
+            lastGroundedTime = Time.time;
+        }
+        else
+        {
+            if (airborneStartTime < 0f) airborneStartTime = Time.time;
+        }
 
-        // --- MAGNET FORCE FIX ---
-        if (magnetBootsOn)
+        // Magnet forces.
+        if (magnetBootsOn && Time.time >= magnetSuppressUntil)
         {
             if (foundGround)
             {
@@ -85,22 +141,80 @@ public class PlayerController : MonoBehaviour
             }
             else
             {
-                rb.AddForce(-lastGroundNormal * (bootAttractionForce * 0.5f), ForceMode.Acceleration);
+                // Auto-magnet safety net: closest MainPlatform point within range.
+                if (TryFindClosestSurfacePoint(out Vector3 targetPoint, out Vector3 targetNormal))
+                {
+                    Vector3 pullDir = (targetPoint - transform.position).normalized;
+                    rb.AddForce(pullDir * magnetPullAcceleration, ForceMode.Acceleration);
+                    lastGroundNormal = targetNormal;
+                }
+                else
+                {
+                    // Beyond range: legacy fallback keeps a whisper of pull toward last normal
+                    // so drift settles rather than accelerates. Set to 0 for pure drift.
+                    rb.AddForce(-lastGroundNormal * (bootAttractionForce * 0.5f), ForceMode.Acceleration);
+                }
             }
         }
 
-        // --- MOVEMENT ---
+        // Movement. MovePosition on a non-kinematic Rigidbody overrides
+        // physics integration for the step — if we call it while airborne, the
+        // jump impulse's velocity gets clobbered and the player only travels
+        // ~6 inches. Skip it while jumping (suppression window active) or while
+        // not grounded so the impulse actually carries.
+        if (IsMovementSuppressed) return;
+        if (!foundGround) return;
+        if (Time.time < magnetSuppressUntil) return;
+
         Vector3 cameraForward = playerCamera.transform.forward;
         Vector3 cameraRight = playerCamera.transform.right;
 
         Vector3 forward = Vector3.ProjectOnPlane(cameraForward, transform.up).normalized;
         Vector3 right = Vector3.ProjectOnPlane(cameraRight, transform.up).normalized;
 
-        if (alignmentDot > 0.5f)
+        Vector3 move = right * moveInput.x + forward * moveInput.y;
+        if (move.sqrMagnitude > 1f) move.Normalize();
+        rb.MovePosition(rb.position + moveSpeed * Time.fixedDeltaTime * move);
+    }
+
+    private void TryJump()
+    {
+        if (IsMovementSuppressed) return;
+        bool canJump = foundGround || (Time.time - lastGroundedTime) < coyoteTime;
+        if (!canJump) return;
+
+        rb.AddForce(transform.up * jumpImpulse, ForceMode.VelocityChange);
+        magnetSuppressUntil = Time.time + jumpSuppressWindow;
+        airborneStartTime = Time.time;
+    }
+
+    private bool TryFindClosestSurfacePoint(out Vector3 point, out Vector3 normal)
+    {
+        point = default;
+        normal = Vector3.up;
+
+        Collider[] hits = Physics.OverlapSphere(transform.position, autoMagnetRange, magnetLayerMask, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        bool found = false;
+
+        for (int i = 0; i < hits.Length; i++)
         {
-            Vector3 move = right * moveInput.x + forward * moveInput.y;
-            rb.MovePosition(rb.position + moveSpeed * Time.fixedDeltaTime * move);
+            var c = hits[i];
+            if (mainPlatformLayer >= 0 && c.gameObject.layer != mainPlatformLayer) continue;
+            Vector3 p = c.ClosestPoint(transform.position);
+            float d = Vector3.Distance(p, transform.position);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                point = p;
+                // Cheap normal estimate: from surface point toward player.
+                normal = (transform.position - p).normalized;
+                if (normal.sqrMagnitude < 0.001f) normal = Vector3.up;
+                found = true;
+            }
         }
+
+        return found;
     }
 
 
@@ -116,16 +230,38 @@ public class PlayerController : MonoBehaviour
 
     private void ToggleGravityBoots()
     {
-        if (!hasTriedToToggle)
+        if (!canToggleBoots)
         {
-            hasTriedToToggle = true;
-            DialogueManager.Instance.ShowDorkMessage("boots_locked_oops", 5f);
-            // After showing the message, unlock them
-            Invoke("UnlockBoots", 6f);
-        return;
+            // Locked until DORK fabricates the toggle controls from salvaged
+            // metal (3+ Metal in inventory). Nag the player the first time
+            // they try so they know it's not a broken key.
+            if (!hasTriedToToggle)
+            {
+                hasTriedToToggle = true;
+                if (DialogueManager.Instance != null)
+                    DialogueManager.Instance.ShowDorkMessage("boots_locked_oops", 5f);
+            }
+            return;
         }
         magnetBootsOn = !magnetBootsOn;
-        return;
+
+        // First time the player toggles boots OFF, DORK reveals the 5m safety
+        // override — the fictional reason for the auto-magnet's finite range.
+        if (!magnetBootsOn && !hasHeardSafetyOverride)
+        {
+            hasHeardSafetyOverride = true;
+            if (DialogueManager.Instance != null)
+                DialogueManager.Instance.ShowDorkMessage("boots_safety_override", 6f);
+        }
+    }
+
+    // Called by DebrisCollector once fabrication conditions are met (3 metal).
+    public void UnlockBoots()
+    {
+        if (canToggleBoots) return;
+        canToggleBoots = true;
+        if (DialogueManager.Instance != null)
+            DialogueManager.Instance.ShowDorkMessage("boots_now_unlocked", 4f);
     }
 
     private void CheckGround()
@@ -134,18 +270,20 @@ public class PlayerController : MonoBehaviour
         foundGround = false;
         float closestDistance = float.MaxValue;
 
-        // Check all directions and find the CLOSEST hit
         TryFindClosestHit(-transform.up, ref closestDistance);
-        TryFindClosestHit(transform.forward, ref closestDistance);
-        TryFindClosestHit(-transform.forward, ref closestDistance);
-        TryFindClosestHit(transform.right, ref closestDistance);
-        TryFindClosestHit(-transform.right, ref closestDistance);
 
-        // Diagonal checks
-        TryFindClosestHit((transform.forward - transform.up).normalized, ref closestDistance);
-        TryFindClosestHit((-transform.forward - transform.up).normalized, ref closestDistance);
-        TryFindClosestHit((transform.right - transform.up).normalized, ref closestDistance);
-        TryFindClosestHit((-transform.right - transform.up).normalized, ref closestDistance);
+        if (!foundGround)
+        {
+            TryFindClosestHit((transform.forward - transform.up).normalized, ref closestDistance);
+            TryFindClosestHit((-transform.forward - transform.up).normalized, ref closestDistance);
+            TryFindClosestHit((transform.right - transform.up).normalized, ref closestDistance);
+            TryFindClosestHit((-transform.right - transform.up).normalized, ref closestDistance);
+
+            TryFindClosestHit(transform.forward, ref closestDistance);
+            TryFindClosestHit(-transform.forward, ref closestDistance);
+            TryFindClosestHit(transform.right, ref closestDistance);
+            TryFindClosestHit(-transform.right, ref closestDistance);
+        }
 
         if (foundGround)
         {
@@ -177,7 +315,6 @@ public class PlayerController : MonoBehaviour
     }
 
 
-    // NEW: Smooth out ground normal changes to prevent jittering
     private void SmoothGroundNormal()
     {
         if (!isGrounded)
@@ -186,7 +323,6 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        // Smoothly interpolate toward the target normal
         smoothedGroundNormal = Vector3.Slerp(
             smoothedGroundNormal,
             targetGroundNormal,
@@ -201,26 +337,15 @@ public class PlayerController : MonoBehaviour
     {
         if (!magnetBootsOn || !isGrounded) return;
 
-        // Check if surface changed significantly
-        float normalDot = Vector3.Dot(lastGroundNormal, smoothedGroundNormal);
-        if (normalDot < surfaceChangeThreshold)
-        {
-            // Smooth camera reset instead of instant
-            float resetSpeed = 5f;
-            cameraYaw = Mathf.Lerp(cameraYaw, 0f, Time.fixedDeltaTime * resetSpeed);
-            cameraPitch = Mathf.Lerp(cameraPitch, 0f, Time.fixedDeltaTime * resetSpeed);
+        lastGroundNormal = smoothedGroundNormal;
 
-            lastGroundNormal = smoothedGroundNormal;
-        }
-
-        // Calculate target rotation using smoothed normal
         Quaternion targetRotation = Quaternion.FromToRotation(transform.up, smoothedGroundNormal) * transform.rotation;
 
-        // Smoothly rotate toward target
-        transform.rotation = Quaternion.Slerp(
-            transform.rotation,
+        Quaternion smoothed = Quaternion.Slerp(
+            rb.rotation,
             targetRotation,
             Time.fixedDeltaTime * rotationAlignmentSpeed
         );
+        rb.MoveRotation(smoothed);
     }
 }

@@ -49,28 +49,33 @@ public class TutorialManager : MonoBehaviour
             yield break;
         }
 
-        // Show all awakening messages in sequence
+        // Awakening messages are press-C-to-continue. Each waits until the
+        // player has dismissed the previous line, so reading pace is theirs.
         Debug.Log("Message 1: Oh hey, you're awake!");
-        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening", 10f);
-        yield return new WaitForSeconds(9f); // Wait for typing + display
+        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening", 3f, waitForContinue: true);
+        yield return new WaitUntil(() => !DialogueManager.Instance.IsShowingMessage);
 
         Debug.Log("Message 2: Something incredible!");
-        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_2", 10f);
-        yield return new WaitForSeconds(9f);
+        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_2", 3f, waitForContinue: true);
+        yield return new WaitUntil(() => !DialogueManager.Instance.IsShowingMessage);
 
         Debug.Log("Message 3: Meat Popsicle");
-        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_3", 10f);
-        yield return new WaitForSeconds(8f);
+        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_3", 3f, waitForContinue: true);
+        yield return new WaitUntil(() => !DialogueManager.Instance.IsShowingMessage);
 
         Debug.Log("Message 4: Blue chunks");
-        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_4", 10f);
-        yield return new WaitForSeconds(9f);
-        
-        Debug.Log("Message 5: Magnet Boots");
-        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_5", 10f);
-        yield return new WaitForSeconds(9f);
+        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_4", 3f, waitForContinue: true);
+        yield return new WaitUntil(() => !DialogueManager.Instance.IsShowingMessage);
 
+        Debug.Log("Message 5: Magnet Boots");
+        DialogueManager.Instance.ShowDorkMessage("tutorial_awakening_5", 3f, waitForContinue: true);
+        yield return new WaitUntil(() => !DialogueManager.Instance.IsShowingMessage);
+
+        // Player has dismissed the magnet-boots line: exit pod (unparent,
+        // move to exit anchor, unlock movement) which also flips the SleepPod
+        // flag that ResourceManager and DebrisCollector gate on.
         IsInAwakening = false;
+        if (SleepPod.Instance != null) SleepPod.Instance.Exit();
 
         Debug.Log("Starting debris gathering tutorial");
         StartDebrisGatheringTutorial();

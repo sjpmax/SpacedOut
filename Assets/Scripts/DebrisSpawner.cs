@@ -66,6 +66,11 @@ public class DebrisSpawner : MonoBehaviour
         // ADD SIZE VARIATION HERE
         float randomScale = Random.Range(minScale, maxScale);
         spawnedDebris.transform.localScale = Vector3.one * randomScale;
+
+        // Drift backward past the (stationary) platform. DebrisDrifter's
+        // RequireComponent will attach a Rigidbody if the prefab lacks one.
+        if (spawnedDebris.GetComponent<DebrisDrifter>() == null)
+            spawnedDebris.AddComponent<DebrisDrifter>();
     }
 
     public void EndTutorialMode()
