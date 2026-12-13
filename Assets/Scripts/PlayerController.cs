@@ -37,6 +37,10 @@ public class PlayerController : MonoBehaviour
     [Tooltip("After switching planes (e.g. wrapping over an edge), ignore further switches for this long (s). Stops flip-flopping on thin edges.")]
     public float planeChangeCooldown = 0.35f;
 
+    [Header("Getting unstuck")]
+    [Tooltip("With the boots on, if you've had no surface under you for this long, you're put back at the last safe spot on the platform (s).")]
+    public float recoverAfterSeconds = 3f;
+
     [Header("Auto-magnet (10ft safety net)")]
     public float autoMagnetRange = 3f;
     public float magnetPullAcceleration = 25f;
@@ -67,6 +71,10 @@ public class PlayerController : MonoBehaviour
     private float footGap; // distance from the bottom of the capsule to the surface; negative = sunk into it
     private Vector3 acceptedNormal = Vector3.up; // the plane we're standing on; bumps can't change it
     private float lastPlaneChangeTime = -10f;
+    private Vector3 lastSafePosition;
+    private Quaternion lastSafeRotation = Quaternion.identity;
+    private bool hasSafeSpot;
+    private float lostGroundSince = -1f;
 
     void Awake()
     {
@@ -160,14 +168,19 @@ public class PlayerController : MonoBehaviour
                 // constant 400 m/s² force. That force sank the capsule into the floor, the
                 // ground rays then started inside the floor, hit the side faces of the
                 // neighbouring tiles, and the player tilted toward them.
+                //
+                // Walking is done with MovePosition below, so the body itself carries no velocity
+                // while the boots hold it. Any leftover velocity (from the snap toward the old
+                // face during an edge wrap, or a bump from debris) used to turn into sideways
+                // speed on the new face and launch the player.
                 Vector3 n = acceptedNormal;
-                Vector3 v = rb.linearVelocity;
-                Vector3 alongSurface = v - Vector3.Project(v, n);
                 float snapSpeed = 0f;
                 if (footGap > snapSkin || footGap < -snapSkin)
                     snapSpeed = Mathf.Clamp(footGap / Time.fixedDeltaTime, -maxSnapSpeed, maxSnapSpeed);
-                rb.linearVelocity = alongSurface - n * snapSpeed;
+                rb.linearVelocity = -n * snapSpeed;
                 lastGroundNormal = smoothedGroundNormal;
+                RememberSafeSpot();
+                lostGroundSince = -1f;
             }
             else
             {
@@ -177,13 +190,19 @@ public class PlayerController : MonoBehaviour
                     Vector3 pullDir = (targetPoint - transform.position).normalized;
                     rb.AddForce(pullDir * magnetPullAcceleration, ForceMode.Acceleration);
                     lastGroundNormal = targetNormal;
+
+                    // Turn the feet toward the surface we're being pulled to, so the ground
+                    // check can find it when we arrive (instead of landing sideways and stuck).
+                    Quaternion current = rb.rotation;
+                    Quaternion feetToSurface = Quaternion.FromToRotation(current * Vector3.up, targetNormal) * current;
+                    rb.MoveRotation(Quaternion.Slerp(current, feetToSurface, Mathf.Clamp01(Time.fixedDeltaTime * rotationAlignmentSpeed * 0.5f)));
                 }
-                else
-                {
-                    // Beyond range: legacy fallback keeps a whisper of pull toward last normal
-                    // so drift settles rather than accelerates. Set to 0 for pure drift.
-                    rb.AddForce(-lastGroundNormal * (bootAttractionForce * 0.5f), ForceMode.Acceleration);
-                }
+                // Out of range: drift. (The old constant 200 m/s² push along the last normal
+                // here could fling the player.)
+
+                if (lostGroundSince < 0f) lostGroundSince = Time.time;
+                if (Time.time - lostGroundSince > recoverAfterSeconds)
+                    RecoverToSafeSpot();
             }
         }
 
@@ -411,6 +430,36 @@ public class PlayerController : MonoBehaviour
         {
             footGap = Mathf.Max(0f, footGap); // never pull up onto an edge we're only brushing
         }
+    }
+
+    /// <summary>Remember where we last stood on the platform's top face, upright, to recover to.</summary>
+    private void RememberSafeSpot()
+    {
+        if (PlaneChangeOnCooldown) return;
+        if (Vector3.Angle(acceptedNormal, Vector3.up) > samePlaneAngle) return;
+        if (footGap > 0.2f || footGap < -0.2f) return;
+        lastSafePosition = rb.position;
+        lastSafeRotation = rb.rotation;
+        hasSafeSpot = true;
+    }
+
+    /// <summary>Stuck or lost with the boots on: put the player back where they last stood safely.</summary>
+    private void RecoverToSafeSpot()
+    {
+        lostGroundSince = -1f;
+        if (!hasSafeSpot) return;
+
+        rb.position = lastSafePosition;
+        rb.rotation = lastSafeRotation;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        acceptedNormal = Vector3.up;
+        smoothedGroundNormal = Vector3.up;
+        targetGroundNormal = Vector3.up;
+        lastPlaneChangeTime = Time.time;
+
+        if (DialogueManager.Instance != null)
+            DialogueManager.Instance.ShowDorkMessage("boots_recovered", 4f);
     }
 
     private bool PlaneChangeOnCooldown => Time.time - lastPlaneChangeTime < planeChangeCooldown;

@@ -134,6 +134,10 @@
     {
       "key": "boots_auto_magnet_explain",
       "value": "I have the magnet boots to automatically turn on when you're 10 feet or meters away."
+    },
+    {
+      "key": "boots_recovered",
+      "value": "You got yourself wedged somewhere no meat sack should fit. I've reeled you back in. You're welcome."
     }
   ]
 }
