@@ -34,6 +34,8 @@ public class PlayerController : MonoBehaviour
     public float samePlaneAngle = 10f;
     [Tooltip("To step onto a surface at a different angle, it must be at least this wide and tall (m). Stops small bumps like crates from flipping you.")]
     public float minSurfaceSize = 1.5f;
+    [Tooltip("After switching planes (e.g. wrapping over an edge), ignore further switches for this long (s). Stops flip-flopping on thin edges.")]
+    public float planeChangeCooldown = 0.35f;
 
     [Header("Auto-magnet (10ft safety net)")]
     public float autoMagnetRange = 3f;
@@ -64,6 +66,7 @@ public class PlayerController : MonoBehaviour
     private CapsuleCollider capsule;
     private float footGap; // distance from the bottom of the capsule to the surface; negative = sunk into it
     private Vector3 acceptedNormal = Vector3.up; // the plane we're standing on; bumps can't change it
+    private float lastPlaneChangeTime = -10f;
 
     void Awake()
     {
@@ -347,7 +350,7 @@ public class PlayerController : MonoBehaviour
         if (foundGround && cameFromDownCast)
             FilterPlaneChange(top, bodyLength);
         else if (foundGround)
-            acceptedNormal = bestHit.normal; // walked off an edge: wrap onto the next face
+            WrapOntoNextFace(); // walked off an edge: wrap onto the next face
 
         if (foundGround)
         {
@@ -388,8 +391,13 @@ public class PlayerController : MonoBehaviour
         Vector3 candidate = bestHit.normal;
         Vector3 current = isGrounded ? acceptedNormal : transform.up;
 
-        bool accept = Vector3.Angle(current, candidate) <= samePlaneAngle || IsLargeSurface(bestHit.point, candidate);
-        acceptedNormal = accept ? candidate : current; // too small at that angle: stay on our plane
+        bool samePlane = Vector3.Angle(current, candidate) <= samePlaneAngle;
+        bool accept = samePlane
+            || (!PlaneChangeOnCooldown
+                && IsLargeSurface(bestHit.point, candidate)
+                && CenterIsOver(top, bodyLength, current, candidate));
+        if (accept && !samePlane) lastPlaneChangeTime = Time.time;
+        acceptedNormal = accept ? candidate : current; // too small, or just switched: stay on our plane
 
         // Measure how high the feet are with a thin ray straight down the middle. The wide sphere
         // cast can catch the top edge of a crate beside us, which would yank us up onto it.
@@ -403,6 +411,39 @@ public class PlayerController : MonoBehaviour
         {
             footGap = Mathf.Max(0f, footGap); // never pull up onto an edge we're only brushing
         }
+    }
+
+    private bool PlaneChangeOnCooldown => Time.time - lastPlaneChangeTime < planeChangeCooldown;
+
+    /// <summary>Nothing under us: step onto the face we found around the edge, unless we only just switched.</summary>
+    private void WrapOntoNextFace()
+    {
+        Vector3 current = isGrounded ? acceptedNormal : transform.up;
+        if (Vector3.Angle(current, bestHit.normal) <= samePlaneAngle)
+        {
+            acceptedNormal = bestHit.normal;
+            return;
+        }
+        if (PlaneChangeOnCooldown)
+        {
+            acceptedNormal = current;
+            footGap = 0f; // hold still on this plane until the cooldown ends
+            return;
+        }
+        acceptedNormal = bestHit.normal;
+        lastPlaneChangeTime = Time.time;
+    }
+
+    /// <summary>
+    /// Does the middle of the body actually stand over the candidate surface? A wide sphere cast
+    /// can brush a neighbouring face (like the top of the platform while you stand on its thin
+    /// side); only switch when a ray straight down the middle agrees.
+    /// </summary>
+    private bool CenterIsOver(Vector3 top, float bodyLength, Vector3 down, Vector3 candidate)
+    {
+        return Physics.Raycast(top, -down, out RaycastHit h, bodyLength + AttractionCheckDistance,
+                   platformMask, QueryTriggerInteraction.Ignore)
+               && Vector3.Angle(h.normal, candidate) <= samePlaneAngle;
     }
 
     /// <summary>Is there flat surface with this normal reaching minSurfaceSize/2 out from the point, in all four directions?</summary>
