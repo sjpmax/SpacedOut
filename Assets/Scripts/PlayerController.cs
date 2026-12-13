@@ -23,6 +23,12 @@ public class PlayerController : MonoBehaviour
     public float jumpSuppressWindow = 0.2f;
     public float coyoteTime = 0.1f;
 
+    [Header("Standing on the surface")]
+    [Tooltip("Fastest the boots will pull you down onto, or push you back out of, the surface (m/s).")]
+    public float maxSnapSpeed = 6f;
+    [Tooltip("How close the feet must be to the surface to count as standing on it (m).")]
+    public float snapSkin = 0.05f;
+
     [Header("Auto-magnet (10ft safety net)")]
     public float autoMagnetRange = 3f;
     public float magnetPullAcceleration = 25f;
@@ -48,6 +54,9 @@ public class PlayerController : MonoBehaviour
     private float airborneStartTime = -1f;
     private bool bootsAutoMagnetLineShown = false;
     private int mainPlatformLayer;
+    private int platformMask;
+    private CapsuleCollider capsule;
+    private float footGap; // distance from the bottom of the capsule to the surface; negative = sunk into it
 
     void Awake()
     {
@@ -55,6 +64,8 @@ public class PlayerController : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         playerCamera = GetComponentInChildren<Camera>();
         mainPlatformLayer = LayerMask.NameToLayer("MainPlatform");
+        platformMask = LayerMask.GetMask("MainPlatform");
+        capsule = GetComponent<CapsuleCollider>();
 
         inputActions.Player.Move.performed += ctx => moveInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Move.canceled += ctx => moveInput = Vector2.zero;
@@ -135,8 +146,17 @@ public class PlayerController : MonoBehaviour
         {
             if (foundGround)
             {
-                Vector3 attractionDir = (bestHit.point - transform.position).normalized;
-                rb.AddForce(attractionDir * bootAttractionForce, ForceMode.Acceleration);
+                // Hold the feet exactly on the surface instead of shoving into it with a
+                // constant 400 m/s² force. That force sank the capsule into the floor, the
+                // ground rays then started inside the floor, hit the side faces of the
+                // neighbouring tiles, and the player tilted toward them.
+                Vector3 n = bestHit.normal;
+                Vector3 v = rb.linearVelocity;
+                Vector3 alongSurface = v - Vector3.Project(v, n);
+                float snapSpeed = 0f;
+                if (footGap > snapSkin || footGap < -snapSkin)
+                    snapSpeed = Mathf.Clamp(footGap / Time.fixedDeltaTime, -maxSnapSpeed, maxSnapSpeed);
+                rb.linearVelocity = alongSurface - n * snapSpeed;
                 lastGroundNormal = smoothedGroundNormal;
             }
             else
@@ -268,28 +288,58 @@ public class PlayerController : MonoBehaviour
     {
         bestHit = default;
         foundGround = false;
-        float closestDistance = float.MaxValue;
+        footGap = 0f;
 
-        TryFindClosestHit(-transform.up, ref closestDistance);
+        // Cast down from the top of the capsule, not its middle. If the player ever ends up
+        // partly inside the floor, a ray from the middle starts inside the floor collider,
+        // can't see it, and finds a wrong surface instead.
+        Vector3 up = transform.up;
+        float halfHeight = capsule != null ? capsule.height * 0.5f : 1f;
+        float radius = capsule != null ? capsule.radius : 0.5f;
+        Vector3 center = capsule != null ? transform.TransformPoint(capsule.center) : transform.position;
+        Vector3 top = center + up * (halfHeight - radius);
+        float castRadius = radius * 0.9f;
+        float bodyLength = halfHeight * 2f - radius; // top sphere center to the bottom of the feet
 
-        if (!foundGround)
+        if (Physics.SphereCast(top, castRadius, -up, out RaycastHit downHit,
+                bodyLength + AttractionCheckDistance, platformMask, QueryTriggerInteraction.Ignore))
         {
-            TryFindClosestHit((transform.forward - transform.up).normalized, ref closestDistance);
-            TryFindClosestHit((-transform.forward - transform.up).normalized, ref closestDistance);
-            TryFindClosestHit((transform.right - transform.up).normalized, ref closestDistance);
-            TryFindClosestHit((-transform.right - transform.up).normalized, ref closestDistance);
+            bestHit = downHit;
+            foundGround = true;
+            footGap = downHit.distance + castRadius - bodyLength;
+
+            // A sphere that touches a box edge reports a slanted "edge" normal, which would
+            // tilt the player near the platform's edges and seams. Re-read the flat face
+            // normal with a short ray at the contact point.
+            if (Physics.Raycast(downHit.point + up * 0.1f, -up, out RaycastHit faceHit, 0.3f,
+                    platformMask, QueryTriggerInteraction.Ignore))
+            {
+                bestHit.normal = faceHit.normal;
+            }
+        }
+        else
+        {
+            // Nothing underfoot (walked off an edge): look around for the face we're stepping onto.
+            float closestDistance = float.MaxValue;
+            TryFindClosestHit((transform.forward - up).normalized, ref closestDistance);
+            TryFindClosestHit((-transform.forward - up).normalized, ref closestDistance);
+            TryFindClosestHit((transform.right - up).normalized, ref closestDistance);
+            TryFindClosestHit((-transform.right - up).normalized, ref closestDistance);
 
             TryFindClosestHit(transform.forward, ref closestDistance);
             TryFindClosestHit(-transform.forward, ref closestDistance);
             TryFindClosestHit(transform.right, ref closestDistance);
             TryFindClosestHit(-transform.right, ref closestDistance);
+
+            if (foundGround)
+                footGap = Mathf.Max(0f, closestDistance - radius);
         }
 
         if (foundGround)
         {
             isGrounded = true;
             targetGroundNormal = bestHit.normal;
-            Debug.DrawRay(transform.position, bestHit.normal * 2f, Color.red);
+            Debug.DrawRay(bestHit.point, bestHit.normal * 2f, Color.red);
         }
         else
         {
@@ -300,16 +350,15 @@ public class PlayerController : MonoBehaviour
 
     private void TryFindClosestHit(Vector3 direction, ref float closestDistance)
     {
-        if (Physics.Raycast(transform.position, direction, out RaycastHit hit, AttractionCheckDistance))
+        // Masked cast, so crates, the sleep pod and debris don't block the platform behind them.
+        if (Physics.Raycast(transform.position, direction, out RaycastHit hit, AttractionCheckDistance,
+                platformMask, QueryTriggerInteraction.Ignore))
         {
-            if (hit.collider.gameObject.layer == LayerMask.NameToLayer("MainPlatform"))
+            if (hit.distance < closestDistance)
             {
-                if (hit.distance < closestDistance)
-                {
-                    closestDistance = hit.distance;
-                    bestHit = hit;
-                    foundGround = true;
-                }
+                closestDistance = hit.distance;
+                bestHit = hit;
+                foundGround = true;
             }
         }
     }
@@ -339,12 +388,14 @@ public class PlayerController : MonoBehaviour
 
         lastGroundNormal = smoothedGroundNormal;
 
-        Quaternion targetRotation = Quaternion.FromToRotation(transform.up, smoothedGroundNormal) * transform.rotation;
+        // Rotate so "up" matches the surface normal, keeping the current heading.
+        Quaternion current = rb.rotation;
+        Quaternion targetRotation = Quaternion.FromToRotation(current * Vector3.up, smoothedGroundNormal) * current;
 
         Quaternion smoothed = Quaternion.Slerp(
-            rb.rotation,
+            current,
             targetRotation,
-            Time.fixedDeltaTime * rotationAlignmentSpeed
+            Mathf.Clamp01(Time.fixedDeltaTime * rotationAlignmentSpeed)
         );
         rb.MoveRotation(smoothed);
     }
