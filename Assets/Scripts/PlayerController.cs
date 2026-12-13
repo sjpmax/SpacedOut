@@ -29,6 +29,12 @@ public class PlayerController : MonoBehaviour
     [Tooltip("How close the feet must be to the surface to count as standing on it (m).")]
     public float snapSkin = 0.05f;
 
+    [Header("Changing planes (walls, edges)")]
+    [Tooltip("Surfaces tilted less than this from the one you're on count as the same plane (degrees).")]
+    public float samePlaneAngle = 10f;
+    [Tooltip("To step onto a surface at a different angle, it must be at least this wide and tall (m). Stops small bumps like crates from flipping you.")]
+    public float minSurfaceSize = 1.5f;
+
     [Header("Auto-magnet (10ft safety net)")]
     public float autoMagnetRange = 3f;
     public float magnetPullAcceleration = 25f;
@@ -57,6 +63,7 @@ public class PlayerController : MonoBehaviour
     private int platformMask;
     private CapsuleCollider capsule;
     private float footGap; // distance from the bottom of the capsule to the surface; negative = sunk into it
+    private Vector3 acceptedNormal = Vector3.up; // the plane we're standing on; bumps can't change it
 
     void Awake()
     {
@@ -150,7 +157,7 @@ public class PlayerController : MonoBehaviour
                 // constant 400 m/s² force. That force sank the capsule into the floor, the
                 // ground rays then started inside the floor, hit the side faces of the
                 // neighbouring tiles, and the player tilted toward them.
-                Vector3 n = bestHit.normal;
+                Vector3 n = acceptedNormal;
                 Vector3 v = rb.linearVelocity;
                 Vector3 alongSurface = v - Vector3.Project(v, n);
                 float snapSpeed = 0f;
@@ -301,11 +308,13 @@ public class PlayerController : MonoBehaviour
         float castRadius = radius * 0.9f;
         float bodyLength = halfHeight * 2f - radius; // top sphere center to the bottom of the feet
 
+        bool cameFromDownCast = false;
         if (Physics.SphereCast(top, castRadius, -up, out RaycastHit downHit,
                 bodyLength + AttractionCheckDistance, platformMask, QueryTriggerInteraction.Ignore))
         {
             bestHit = downHit;
             foundGround = true;
+            cameFromDownCast = true;
             footGap = downHit.distance + castRadius - bodyLength;
 
             // A sphere that touches a box edge reports a slanted "edge" normal, which would
@@ -335,10 +344,15 @@ public class PlayerController : MonoBehaviour
                 footGap = Mathf.Max(0f, closestDistance - radius);
         }
 
+        if (foundGround && cameFromDownCast)
+            FilterPlaneChange(top, bodyLength);
+        else if (foundGround)
+            acceptedNormal = bestHit.normal; // walked off an edge: wrap onto the next face
+
         if (foundGround)
         {
             isGrounded = true;
-            targetGroundNormal = bestHit.normal;
+            targetGroundNormal = acceptedNormal;
             Debug.DrawRay(bestHit.point, bestHit.normal * 2f, Color.red);
         }
         else
@@ -363,6 +377,52 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+
+    /// <summary>
+    /// Decide whether the surface under us is a new plane to stand on, or just a bump.
+    /// Same plane (or close): accept. Different angle: only accept if the surface is at least
+    /// minSurfaceSize across in both directions. Otherwise keep the current plane.
+    /// </summary>
+    private void FilterPlaneChange(Vector3 top, float bodyLength)
+    {
+        Vector3 candidate = bestHit.normal;
+        Vector3 current = isGrounded ? acceptedNormal : transform.up;
+
+        bool accept = Vector3.Angle(current, candidate) <= samePlaneAngle || IsLargeSurface(bestHit.point, candidate);
+        acceptedNormal = accept ? candidate : current; // too small at that angle: stay on our plane
+
+        // Measure how high the feet are with a thin ray straight down the middle. The wide sphere
+        // cast can catch the top edge of a crate beside us, which would yank us up onto it.
+        if (Physics.Raycast(top, -acceptedNormal, out RaycastHit floor, bodyLength + AttractionCheckDistance,
+                platformMask, QueryTriggerInteraction.Ignore)
+            && Vector3.Angle(floor.normal, acceptedNormal) <= samePlaneAngle)
+        {
+            footGap = floor.distance - bodyLength;
+        }
+        else
+        {
+            footGap = Mathf.Max(0f, footGap); // never pull up onto an edge we're only brushing
+        }
+    }
+
+    /// <summary>Is there flat surface with this normal reaching minSurfaceSize/2 out from the point, in all four directions?</summary>
+    private bool IsLargeSurface(Vector3 point, Vector3 normal)
+    {
+        Vector3 t1 = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+        Vector3 t2 = Vector3.Cross(normal, t1);
+        float reach = minSurfaceSize * 0.5f;
+        Vector3[] offsets = { t1 * reach, -t1 * reach, t2 * reach, -t2 * reach };
+
+        foreach (var offset in offsets)
+        {
+            Vector3 origin = point + offset + normal * 0.2f;
+            if (!Physics.Raycast(origin, -normal, out RaycastHit h, 0.4f, platformMask, QueryTriggerInteraction.Ignore))
+                return false;
+            if (Vector3.Angle(h.normal, normal) > samePlaneAngle)
+                return false;
+        }
+        return true;
+    }
 
     private void SmoothGroundNormal()
     {
