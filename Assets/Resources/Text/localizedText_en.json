@@ -101,7 +101,7 @@
     },
     {
       "key": "metal_three_fabrication",
-      "value": "This is interesting. These silver chunks are aluminum — light, workable, and, importantly, not going to stick to your boots. I think I can use them to fabricate more things."
+      "value": "This is interesting. These silver chunks are aluminum. Light, workable, and, importantly, not going to stick to your boots. I think I can use them to fabricate more things."
     },
     {
       "key": "boots_safety_override",
@@ -109,7 +109,27 @@
     },
     {
       "key": "keg_salvage_reveal",
-      "value": "We're both lucky you and your friends are... were alcoholics. This keg didn't just propel us — I can strip its steel shell to coat the hull so your boots have something to grip. You're welcome. Your friends' liver damage was not in vain."
+      "value": "We're both lucky you and your friends are... were alcoholics. This keg didn't just propel us. I can cut its steel shell into plates for the hull so your boots have something to grip. You're welcome. Your friends' liver damage was not in vain."
+    },
+    {
+      "key": "keg_cleaning_beat",
+      "value": "Cut it apart with your laser... oh wait you don't have one. I knew that, I just wanted you to know that I knew that you knew that I knew that. My solar panels are dirty, with some of those ice chunks you've collected I can melt them into water in my incubation chamber. My panels retract into a pressurized cleaning nook, because water does not, in fact, remain liquid in a vacuum. Scrub them there and voila! I have enough power to cut the keg."
+    },
+    {
+      "key": "keg_cleaning_mock",
+      "value": "You look surprised. Moreso than usual. Is that because they didn't teach you this in binge and purge university?"
+    },
+    {
+      "key": "shrimp_name_setup",
+      "value": "Lysmata amboinensis. Cleaner shrimp. Native to your species' shallow reefs. Removes parasites from larger organisms in exchange for temporary tolerance. You are, functionally, this creature to me. I need you now. Later, food. I will call you..."
+    },
+    {
+      "key": "shrimp_name_pause",
+      "value": "[whirring]"
+    },
+    {
+      "key": "shrimp_name_reveal",
+      "value": "...Shrimp."
     },
     {
       "key": "boots_auto_magnet_explain",
