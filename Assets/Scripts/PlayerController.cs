@@ -1,89 +1,140 @@
-using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+/// <summary>
+/// First-person player with magnet boots, rebuilt on the "custom gravity" approach from
+/// Catlike Coding's Movement tutorials (Custom Gravity / Complex Gravity, the GravityBox):
+/// https://catlikecoding.com/unity/tutorials/movement/complex-gravity/
+///
+/// The idea: the boots don't raycast for "the floor" and snap to whatever they hit. Instead the
+/// platform makes a magnetic field. "Down" always points from the player to the CLOSEST POINT on
+/// the platform's structure. On a flat face that's straight into the face. Near an edge the
+/// closest point is the edge itself, so "down" swings smoothly around the edge as you walk over
+/// it. Nothing can flip-flop, because the direction changes continuously, and small things like
+/// crates don't count as structure, so they can't tip you over.
+///
+/// Walking is velocity based (no MovePosition): we steer the velocity along the surface toward
+/// the input, and the field's pull keeps you on it, like gravity does on a planet.
+///
+/// Boots OFF: no pull, no control, you drift with whatever velocity you had.
+/// </summary>
+[RequireComponent(typeof(Rigidbody), typeof(CapsuleCollider))]
 public class PlayerController : MonoBehaviour
 {
+    [Header("Walking")]
     public float moveSpeed = 8f;
-    public float lookSensitivity = .2f;
-    public bool magnetBootsOn = true;
-    public float bootAttractionForce = 400f;
-    public float AttractionCheckDistance = 5f;
-    public float rotationAlignmentSpeed = 30f;
-    public bool canToggleBoots = false;
-    private bool hasTriedToToggle = false;
-    private bool hasHeardSafetyOverride = false;
+    [Tooltip("How quickly you reach walking speed on a surface (m/s²).")]
+    public float groundAcceleration = 40f;
+    [Tooltip("Steering while in the air with the boots on (m/s²). 0 = none.")]
+    public float airAcceleration = 4f;
 
-    // Stability settings
-    public float groundNormalSmoothSpeed = 40f;
-    public float surfaceChangeThreshold = 0.85f;
+    [Header("Looking")]
+    public float lookSensitivity = .2f;
+    public float podLookConeDegrees = 75f;
+
+    [Header("Magnet boots")]
+    public bool magnetBootsOn = true;
+    [Tooltip("False until DORK fabricates the toggle (3 metal).")]
+    public bool canToggleBoots = false;
+    [Tooltip("Strength of the boots' pull toward the platform (m/s²). Like gravity.")]
+    public float magnetGravity = 25f;
+    [Tooltip("The boots only reach the platform within this distance of your feet (m). Beyond it you drift.")]
+    public float AttractionCheckDistance = 5f;
+    [Tooltip("How fast the body turns to match the field (higher = snappier).")]
+    public float rotationAlignmentSpeed = 15f;
+    [Tooltip("Feet within this distance of the structure count as standing on it (m).")]
+    public float groundedDistance = 0.12f;
+    [Tooltip("Fastest the boots close a small gap to the surface while you're standing (m/s).")]
+    public float maxSnapSpeed = 6f;
+
+    [Header("What counts as platform")]
+    [Tooltip("Layers that make the magnetic field.")]
+    public LayerMask structureLayers;
+    [Tooltip("Colliders smaller than this in their two largest directions (m) are bumps, not structure. They still block you, but don't bend 'down'.")]
+    public float minStructureSize = 2f;
+    [Tooltip("How often to look for new platform pieces (s), so building more platform just works.")]
+    public float structureRefreshInterval = 1f;
 
     [Header("Jump")]
     public float jumpImpulse = 6f;
     public float jumpSuppressWindow = 0.2f;
     public float coyoteTime = 0.1f;
 
-    [Header("Standing on the surface")]
-    [Tooltip("Fastest the boots will pull you down onto, or push you back out of, the surface (m/s).")]
-    public float maxSnapSpeed = 6f;
-    [Tooltip("How close the feet must be to the surface to count as standing on it (m).")]
-    public float snapSkin = 0.05f;
-
-    [Header("Changing planes (walls, edges)")]
-    [Tooltip("Surfaces tilted less than this from the one you're on count as the same plane (degrees).")]
-    public float samePlaneAngle = 10f;
-    [Tooltip("To step onto a surface at a different angle, it must be at least this wide and tall (m). Stops small bumps like crates from flipping you.")]
-    public float minSurfaceSize = 1.5f;
-    [Tooltip("After switching planes (e.g. wrapping over an edge), ignore further switches for this long (s). Stops flip-flopping on thin edges.")]
-    public float planeChangeCooldown = 0.35f;
-
     [Header("Getting unstuck")]
-    [Tooltip("With the boots on, if you've had no surface under you for this long, you're put back at the last safe spot on the platform (s).")]
+    [Tooltip("With the boots on and out of reach of the platform this long, you're put back at the last safe spot (s).")]
     public float recoverAfterSeconds = 3f;
 
-    [Header("Auto-magnet (10ft safety net)")]
-    public float autoMagnetRange = 3f;
-    public float magnetPullAcceleration = 25f;
-    public LayerMask magnetLayerMask = ~0;
-
+    // Input
     private InputSystem_Actions inputActions;
     private Vector2 moveInput;
     private Vector2 lookInput;
-    private Rigidbody rb;
-    private Camera playerCamera;
-    private float cameraPitch = 0f;
-    private float cameraYaw = 0f;
-    private bool isGrounded = true;
-    private Vector3 groundNormal = Vector3.up;
-    private Vector3 lastGroundNormal = Vector3.up;
-    private Vector3 targetGroundNormal = Vector3.up;
-    private Vector3 smoothedGroundNormal = Vector3.up;
-    private RaycastHit bestHit;
-    private bool foundGround;
 
-    private float magnetSuppressUntil = 0f;
-    private float lastGroundedTime = 0f;
-    private float airborneStartTime = -1f;
-    private bool bootsAutoMagnetLineShown = false;
-    private int mainPlatformLayer;
-    private int platformMask;
+    // Components
+    private Rigidbody rb;
     private CapsuleCollider capsule;
-    private float footGap; // distance from the bottom of the capsule to the surface; negative = sunk into it
-    private Vector3 acceptedNormal = Vector3.up; // the plane we're standing on; bumps can't change it
-    private float lastPlaneChangeTime = -10f;
+    private Camera playerCamera;
+
+    // Look
+    private float cameraPitch;
+    private float cameraYaw;
+
+    // Field / ground state
+    private Collider[] structure = new Collider[0];
+    private float nextStructureRefresh;
+    private Vector3 fieldUp = Vector3.up;
+    private float feetDistance = float.MaxValue;
+    private bool inField;
+    private bool grounded;
+    private float lastGroundedTime = -10f;
+    private float groundSuppressedUntil;
+    private float airborneStartTime = -1f;
+
+    // Recovery
     private Vector3 lastSafePosition;
     private Quaternion lastSafeRotation = Quaternion.identity;
     private bool hasSafeSpot;
-    private float lostGroundSince = -1f;
+    private float outOfFieldSince = -1f;
+
+    // DORK one-shots
+    private bool hasTriedToToggle;
+    private bool hasHeardSafetyOverride;
+    private bool bootsAutoMagnetLineShown;
+
+    public bool IsGrounded => grounded;
+    public Vector3 Up => fieldUp;
+
+    private bool IsInPod => SleepPod.Instance != null && SleepPod.Instance.IsPlayerInside;
+    private bool IsInventoryOpen => InventoryPanel.Instance != null && InventoryPanel.Instance.IsOpen;
+    private bool IsMovementSuppressed => IsInPod || IsInventoryOpen;
+    private bool IsLookSuppressed => IsInventoryOpen;
 
     void Awake()
     {
         inputActions = new InputSystem_Actions();
         rb = GetComponent<Rigidbody>();
-        playerCamera = GetComponentInChildren<Camera>();
-        mainPlatformLayer = LayerMask.NameToLayer("MainPlatform");
-        platformMask = LayerMask.GetMask("MainPlatform");
         capsule = GetComponent<CapsuleCollider>();
+        playerCamera = GetComponentInChildren<Camera>();
+
+        // Space: no built-in gravity or drag. The boots' field does the pulling.
+        rb.useGravity = false;
+        rb.linearDamping = 0f;
+        rb.angularDamping = 0f;
+        rb.freezeRotation = true; // we turn the body ourselves
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+        // No friction, so you slide along crates and walls instead of sticking to them.
+        capsule.material = new PhysicsMaterial("Player (frictionless)")
+        {
+            dynamicFriction = 0f,
+            staticFriction = 0f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+            bounciness = 0f,
+            bounceCombine = PhysicsMaterialCombine.Minimum,
+        };
+
+        if (structureLayers.value == 0)
+            structureLayers = LayerMask.GetMask("MainPlatform");
 
         inputActions.Player.Move.performed += ctx => moveInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Move.canceled += ctx => moveInput = Vector2.zero;
@@ -95,23 +146,18 @@ public class PlayerController : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
     }
 
-    private bool IsInPod => SleepPod.Instance != null && SleepPod.Instance.IsPlayerInside;
-    private bool IsInventoryOpen => InventoryPanel.Instance != null && InventoryPanel.Instance.IsOpen;
-    private bool IsMovementSuppressed => IsInPod || IsInventoryOpen;
-    private bool IsLookSuppressed => IsInventoryOpen;
+    void OnEnable() => inputActions.Enable();
+    void OnDisable() => inputActions.Disable();
 
-    public float podLookConeDegrees = 75f;
+    // ---------------------------------------------------------------- look
 
     void Update()
     {
         if (IsLookSuppressed) return;
 
-        float mouseX = lookInput.x * lookSensitivity;
-        float mouseY = lookInput.y * lookSensitivity;
-
-        cameraYaw += mouseX;
-        cameraPitch -= mouseY;
-        cameraPitch = Mathf.Clamp(cameraPitch, -90f, 90f);
+        cameraYaw += lookInput.x * lookSensitivity;
+        cameraPitch -= lookInput.y * lookSensitivity;
+        cameraPitch = Mathf.Clamp(cameraPitch, -89f, 89f);
 
         if (IsInPod)
         {
@@ -119,11 +165,12 @@ public class PlayerController : MonoBehaviour
             cameraPitch = Mathf.Clamp(cameraPitch, -podLookConeDegrees, podLookConeDegrees);
         }
 
-        Quaternion localYaw = Quaternion.AngleAxis(cameraYaw, Vector3.up);
-        Quaternion localPitch = Quaternion.AngleAxis(cameraPitch, Vector3.right);
-
-        playerCamera.transform.localRotation = localYaw * localPitch;
+        // Look is local to the body, so it stays right when the body turns onto another face.
+        playerCamera.transform.localRotation =
+            Quaternion.AngleAxis(cameraYaw, Vector3.up) * Quaternion.AngleAxis(cameraPitch, Vector3.right);
     }
+
+    // ---------------------------------------------------------------- physics
 
     void FixedUpdate()
     {
@@ -134,156 +181,197 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        CheckGround();
-        SmoothGroundNormal();
-        AlignToSurface();
+        float dt = Time.fixedDeltaTime;
 
-        // Grounded state bookkeeping for jump/coyote.
-        if (foundGround && Time.time >= magnetSuppressUntil)
+        if (!magnetBootsOn)
         {
-            if (airborneStartTime > 0f)
+            // Floating free. Keep momentum, no pull, no steering. (Tether / rocket pack come later.)
+            grounded = false;
+            inField = false;
+            outOfFieldSince = -1f;
+            return;
+        }
+
+        SampleField();
+        UpdateGrounded();
+        AlignBody(dt);
+
+        Vector3 velocity = rb.linearVelocity;
+
+        if (inField)
+        {
+            outOfFieldSince = -1f;
+
+            // Keep the velocity flowing along the surface as "down" swings around an edge.
+            // Without this, walking over an edge would aim you off into space.
+            if (grounded)
             {
-                float airborneDuration = Time.time - airborneStartTime;
-                if (airborneDuration > 0.5f && !bootsAutoMagnetLineShown)
+                float speed = velocity.magnitude;
+                Vector3 along = Vector3.ProjectOnPlane(velocity, fieldUp);
+                if (along.sqrMagnitude > 0.0001f)
+                    velocity = along.normalized * Mathf.Min(speed, moveSpeed * 1.5f);
+                else
+                    velocity = along;
+            }
+
+            // Steer along the surface toward the input.
+            if (!IsMovementSuppressed)
+            {
+                Vector3 forward = Vector3.ProjectOnPlane(playerCamera.transform.forward, fieldUp).normalized;
+                Vector3 right = Vector3.ProjectOnPlane(playerCamera.transform.right, fieldUp).normalized;
+                Vector3 desired = Vector3.ClampMagnitude(right * moveInput.x + forward * moveInput.y, 1f) * moveSpeed;
+
+                Vector3 current = Vector3.ProjectOnPlane(velocity, fieldUp);
+                float accel = grounded ? groundAcceleration : airAcceleration;
+                Vector3 change = Vector3.MoveTowards(current, desired, accel * dt) - current;
+                velocity += change;
+            }
+
+            // The boots' pull. On the ground it just holds you down; collisions stop you sinking.
+            velocity += -fieldUp * magnetGravity * dt;
+
+            // Snap to the surface (Catlike's "SnapToGround"): when walking fast over an edge the
+            // body would otherwise lift off a little each step. Close any small gap directly.
+            if (grounded && feetDistance > 0.01f)
+                velocity -= fieldUp * Mathf.Min(feetDistance / dt, maxSnapSpeed);
+
+            if (grounded) RememberSafeSpot();
+        }
+        else
+        {
+            // Out of reach: drift. If it lasts, bring the player back.
+            if (outOfFieldSince < 0f) outOfFieldSince = Time.time;
+            if (Time.time - outOfFieldSince > recoverAfterSeconds)
+            {
+                RecoverToSafeSpot();
+                return;
+            }
+        }
+
+        rb.linearVelocity = velocity;
+    }
+
+    /// <summary>
+    /// Find the closest point on the platform structure. "Up" points from that point to the
+    /// middle of the body. Because Collider.ClosestPoint rounds off edges and corners, "up"
+    /// turns smoothly as you walk over them.
+    /// </summary>
+    private void SampleField()
+    {
+        if (Time.time >= nextStructureRefresh) RefreshStructure();
+
+        Vector3 center = BodyCenter();
+        float best = float.MaxValue;
+        Vector3 bestPoint = center;
+
+        for (int i = 0; i < structure.Length; i++)
+        {
+            var c = structure[i];
+            if (c == null || !c.enabled || !c.gameObject.activeInHierarchy) continue;
+            Vector3 p = c.ClosestPoint(center);
+            float d = (center - p).sqrMagnitude;
+            if (d < best) { best = d; bestPoint = p; }
+        }
+
+        if (best == float.MaxValue)
+        {
+            inField = false;
+            feetDistance = float.MaxValue;
+            return;
+        }
+
+        float distance = Mathf.Sqrt(best);
+        if (distance > 0.001f)
+            fieldUp = (center - bestPoint) / distance;
+        // (distance ~0 means we're inside the structure; keep the last "up" and let physics push us out)
+
+        feetDistance = distance - capsule.height * 0.5f;
+        inField = feetDistance <= AttractionCheckDistance;
+    }
+
+    /// <summary>Collect the colliders big enough to count as platform. Crates and other small bumps are left out.</summary>
+    private void RefreshStructure()
+    {
+        nextStructureRefresh = Time.time + structureRefreshInterval;
+
+        var found = new System.Collections.Generic.List<Collider>();
+        foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
+        {
+            if (c.isTrigger || !c.enabled) continue;
+            if ((structureLayers.value & (1 << c.gameObject.layer)) == 0) continue;
+            if (c.attachedRigidbody == rb) continue;
+            // ClosestPoint only works on boxes, spheres, capsules and convex meshes.
+            if (c is MeshCollider mc && !mc.convex) continue;
+
+            Vector3 size = c.bounds.size;
+            float largest = Mathf.Max(size.x, size.y, size.z);
+            float middle = size.x + size.y + size.z - largest - Mathf.Min(size.x, size.y, size.z);
+            if (middle < minStructureSize) continue; // a bump, not a floor
+
+            found.Add(c);
+        }
+        structure = found.ToArray();
+    }
+
+    private void UpdateGrounded()
+    {
+        bool wasGrounded = grounded;
+        grounded = inField && Time.time >= groundSuppressedUntil && feetDistance <= groundedDistance;
+
+        if (grounded)
+        {
+            // First catch by the boots after a real airtime: DORK explains the safety net.
+            if (!wasGrounded && airborneStartTime > 0f)
+            {
+                if (Time.time - airborneStartTime > 0.5f && !bootsAutoMagnetLineShown)
                 {
                     bootsAutoMagnetLineShown = true;
                     if (DialogueManager.Instance != null)
                         DialogueManager.Instance.ShowDorkMessage("boots_auto_magnet_explain", 5f);
                 }
-                airborneStartTime = -1f;
             }
+            airborneStartTime = -1f;
             lastGroundedTime = Time.time;
         }
-        else
+        else if (airborneStartTime < 0f)
         {
-            if (airborneStartTime < 0f) airborneStartTime = Time.time;
+            airborneStartTime = Time.time;
         }
-
-        // Magnet forces.
-        if (magnetBootsOn && Time.time >= magnetSuppressUntil)
-        {
-            if (foundGround)
-            {
-                // Hold the feet exactly on the surface instead of shoving into it with a
-                // constant 400 m/s² force. That force sank the capsule into the floor, the
-                // ground rays then started inside the floor, hit the side faces of the
-                // neighbouring tiles, and the player tilted toward them.
-                //
-                // Walking is done with MovePosition below, so the body itself carries no velocity
-                // while the boots hold it. Any leftover velocity (from the snap toward the old
-                // face during an edge wrap, or a bump from debris) used to turn into sideways
-                // speed on the new face and launch the player.
-                Vector3 n = acceptedNormal;
-                float snapSpeed = 0f;
-                if (footGap > snapSkin || footGap < -snapSkin)
-                    snapSpeed = Mathf.Clamp(footGap / Time.fixedDeltaTime, -maxSnapSpeed, maxSnapSpeed);
-                rb.linearVelocity = -n * snapSpeed;
-                lastGroundNormal = smoothedGroundNormal;
-                RememberSafeSpot();
-                lostGroundSince = -1f;
-            }
-            else
-            {
-                // Auto-magnet safety net: closest MainPlatform point within range.
-                if (TryFindClosestSurfacePoint(out Vector3 targetPoint, out Vector3 targetNormal))
-                {
-                    Vector3 pullDir = (targetPoint - transform.position).normalized;
-                    rb.AddForce(pullDir * magnetPullAcceleration, ForceMode.Acceleration);
-                    lastGroundNormal = targetNormal;
-
-                    // Turn the feet toward the surface we're being pulled to, so the ground
-                    // check can find it when we arrive (instead of landing sideways and stuck).
-                    Quaternion current = rb.rotation;
-                    Quaternion feetToSurface = Quaternion.FromToRotation(current * Vector3.up, targetNormal) * current;
-                    rb.MoveRotation(Quaternion.Slerp(current, feetToSurface, Mathf.Clamp01(Time.fixedDeltaTime * rotationAlignmentSpeed * 0.5f)));
-                }
-                // Out of range: drift. (The old constant 200 m/s² push along the last normal
-                // here could fling the player.)
-
-                if (lostGroundSince < 0f) lostGroundSince = Time.time;
-                if (Time.time - lostGroundSince > recoverAfterSeconds)
-                    RecoverToSafeSpot();
-            }
-        }
-
-        // Movement. MovePosition on a non-kinematic Rigidbody overrides
-        // physics integration for the step — if we call it while airborne, the
-        // jump impulse's velocity gets clobbered and the player only travels
-        // ~6 inches. Skip it while jumping (suppression window active) or while
-        // not grounded so the impulse actually carries.
-        if (IsMovementSuppressed) return;
-        if (!foundGround) return;
-        if (Time.time < magnetSuppressUntil) return;
-
-        Vector3 cameraForward = playerCamera.transform.forward;
-        Vector3 cameraRight = playerCamera.transform.right;
-
-        Vector3 forward = Vector3.ProjectOnPlane(cameraForward, transform.up).normalized;
-        Vector3 right = Vector3.ProjectOnPlane(cameraRight, transform.up).normalized;
-
-        Vector3 move = right * moveInput.x + forward * moveInput.y;
-        if (move.sqrMagnitude > 1f) move.Normalize();
-        rb.MovePosition(rb.position + moveSpeed * Time.fixedDeltaTime * move);
     }
+
+    /// <summary>Turn the body so its feet point along the field, keeping the heading.</summary>
+    private void AlignBody(float dt)
+    {
+        if (!inField) return;
+        Quaternion current = rb.rotation;
+        Quaternion target = Quaternion.FromToRotation(current * Vector3.up, fieldUp) * current;
+        rb.MoveRotation(Quaternion.Slerp(current, target, 1f - Mathf.Exp(-rotationAlignmentSpeed * dt)));
+    }
+
+    private Vector3 BodyCenter() => transform.TransformPoint(capsule.center);
+
+    // ---------------------------------------------------------------- jump
 
     private void TryJump()
     {
-        if (IsMovementSuppressed) return;
-        bool canJump = foundGround || (Time.time - lastGroundedTime) < coyoteTime;
+        if (IsMovementSuppressed || !magnetBootsOn) return;
+        bool canJump = grounded || (Time.time - lastGroundedTime) < coyoteTime;
         if (!canJump) return;
 
-        rb.AddForce(transform.up * jumpImpulse, ForceMode.VelocityChange);
-        magnetSuppressUntil = Time.time + jumpSuppressWindow;
+        rb.linearVelocity += fieldUp * jumpImpulse;
+        groundSuppressedUntil = Time.time + jumpSuppressWindow;
+        grounded = false;
         airborneStartTime = Time.time;
     }
 
-    private bool TryFindClosestSurfacePoint(out Vector3 point, out Vector3 normal)
-    {
-        point = default;
-        normal = Vector3.up;
-
-        Collider[] hits = Physics.OverlapSphere(transform.position, autoMagnetRange, magnetLayerMask, QueryTriggerInteraction.Ignore);
-        float bestDist = float.MaxValue;
-        bool found = false;
-
-        for (int i = 0; i < hits.Length; i++)
-        {
-            var c = hits[i];
-            if (mainPlatformLayer >= 0 && c.gameObject.layer != mainPlatformLayer) continue;
-            Vector3 p = c.ClosestPoint(transform.position);
-            float d = Vector3.Distance(p, transform.position);
-            if (d < bestDist)
-            {
-                bestDist = d;
-                point = p;
-                // Cheap normal estimate: from surface point toward player.
-                normal = (transform.position - p).normalized;
-                if (normal.sqrMagnitude < 0.001f) normal = Vector3.up;
-                found = true;
-            }
-        }
-
-        return found;
-    }
-
-
-    private void OnEnable()
-    {
-        inputActions.Enable();
-    }
-
-    private void OnDisable()
-    {
-        inputActions.Disable();
-    }
+    // ---------------------------------------------------------------- boots toggle
 
     private void ToggleGravityBoots()
     {
         if (!canToggleBoots)
         {
-            // Locked until DORK fabricates the toggle controls from salvaged
-            // metal (3+ Metal in inventory). Nag the player the first time
-            // they try so they know it's not a broken key.
+            // Locked until DORK fabricates the toggle controls from salvaged metal (3 Metal).
+            // Nag the first time so the player knows the key isn't broken.
             if (!hasTriedToToggle)
             {
                 hasTriedToToggle = true;
@@ -292,10 +380,10 @@ public class PlayerController : MonoBehaviour
             }
             return;
         }
+
         magnetBootsOn = !magnetBootsOn;
 
-        // First time the player toggles boots OFF, DORK reveals the 5m safety
-        // override — the fictional reason for the auto-magnet's finite range.
+        // First time the boots go OFF, DORK reveals the safety override (the auto-magnet's range).
         if (!magnetBootsOn && !hasHeardSafetyOverride)
         {
             hasHeardSafetyOverride = true;
@@ -304,7 +392,7 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    // Called by DebrisCollector once fabrication conditions are met (3 metal).
+    /// <summary>Called by DebrisCollector once fabrication conditions are met (3 metal).</summary>
     public void UnlockBoots()
     {
         if (canToggleBoots) return;
@@ -313,240 +401,37 @@ public class PlayerController : MonoBehaviour
             DialogueManager.Instance.ShowDorkMessage("boots_now_unlocked", 4f);
     }
 
-    private void CheckGround()
-    {
-        bestHit = default;
-        foundGround = false;
-        footGap = 0f;
+    // ---------------------------------------------------------------- recovery
 
-        // Cast down from the top of the capsule, not its middle. If the player ever ends up
-        // partly inside the floor, a ray from the middle starts inside the floor collider,
-        // can't see it, and finds a wrong surface instead.
-        Vector3 up = transform.up;
-        float halfHeight = capsule != null ? capsule.height * 0.5f : 1f;
-        float radius = capsule != null ? capsule.radius : 0.5f;
-        Vector3 center = capsule != null ? transform.TransformPoint(capsule.center) : transform.position;
-        Vector3 top = center + up * (halfHeight - radius);
-        float castRadius = radius * 0.9f;
-        float bodyLength = halfHeight * 2f - radius; // top sphere center to the bottom of the feet
-
-        bool cameFromDownCast = false;
-        if (Physics.SphereCast(top, castRadius, -up, out RaycastHit downHit,
-                bodyLength + AttractionCheckDistance, platformMask, QueryTriggerInteraction.Ignore))
-        {
-            bestHit = downHit;
-            foundGround = true;
-            cameFromDownCast = true;
-            footGap = downHit.distance + castRadius - bodyLength;
-
-            // A sphere that touches a box edge reports a slanted "edge" normal, which would
-            // tilt the player near the platform's edges and seams. Re-read the flat face
-            // normal with a short ray at the contact point.
-            if (Physics.Raycast(downHit.point + up * 0.1f, -up, out RaycastHit faceHit, 0.3f,
-                    platformMask, QueryTriggerInteraction.Ignore))
-            {
-                bestHit.normal = faceHit.normal;
-            }
-        }
-        else
-        {
-            // Nothing underfoot (walked off an edge): look around for the face we're stepping onto.
-            float closestDistance = float.MaxValue;
-            TryFindClosestHit((transform.forward - up).normalized, ref closestDistance);
-            TryFindClosestHit((-transform.forward - up).normalized, ref closestDistance);
-            TryFindClosestHit((transform.right - up).normalized, ref closestDistance);
-            TryFindClosestHit((-transform.right - up).normalized, ref closestDistance);
-
-            TryFindClosestHit(transform.forward, ref closestDistance);
-            TryFindClosestHit(-transform.forward, ref closestDistance);
-            TryFindClosestHit(transform.right, ref closestDistance);
-            TryFindClosestHit(-transform.right, ref closestDistance);
-
-            if (foundGround)
-                footGap = Mathf.Max(0f, closestDistance - radius);
-        }
-
-        if (foundGround && cameFromDownCast)
-            FilterPlaneChange(top, bodyLength);
-        else if (foundGround)
-            WrapOntoNextFace(); // walked off an edge: wrap onto the next face
-
-        if (foundGround)
-        {
-            isGrounded = true;
-            targetGroundNormal = acceptedNormal;
-            Debug.DrawRay(bestHit.point, bestHit.normal * 2f, Color.red);
-        }
-        else
-        {
-            isGrounded = false;
-        }
-    }
-
-
-    private void TryFindClosestHit(Vector3 direction, ref float closestDistance)
-    {
-        // Masked cast, so crates, the sleep pod and debris don't block the platform behind them.
-        if (Physics.Raycast(transform.position, direction, out RaycastHit hit, AttractionCheckDistance,
-                platformMask, QueryTriggerInteraction.Ignore))
-        {
-            if (hit.distance < closestDistance)
-            {
-                closestDistance = hit.distance;
-                bestHit = hit;
-                foundGround = true;
-            }
-        }
-    }
-
-
-    /// <summary>
-    /// Decide whether the surface under us is a new plane to stand on, or just a bump.
-    /// Same plane (or close): accept. Different angle: only accept if the surface is at least
-    /// minSurfaceSize across in both directions. Otherwise keep the current plane.
-    /// </summary>
-    private void FilterPlaneChange(Vector3 top, float bodyLength)
-    {
-        Vector3 candidate = bestHit.normal;
-        Vector3 current = isGrounded ? acceptedNormal : transform.up;
-
-        bool samePlane = Vector3.Angle(current, candidate) <= samePlaneAngle;
-        bool accept = samePlane
-            || (!PlaneChangeOnCooldown
-                && IsLargeSurface(bestHit.point, candidate)
-                && CenterIsOver(top, bodyLength, current, candidate));
-        if (accept && !samePlane) lastPlaneChangeTime = Time.time;
-        acceptedNormal = accept ? candidate : current; // too small, or just switched: stay on our plane
-
-        // Measure how high the feet are with a thin ray straight down the middle. The wide sphere
-        // cast can catch the top edge of a crate beside us, which would yank us up onto it.
-        if (Physics.Raycast(top, -acceptedNormal, out RaycastHit floor, bodyLength + AttractionCheckDistance,
-                platformMask, QueryTriggerInteraction.Ignore)
-            && Vector3.Angle(floor.normal, acceptedNormal) <= samePlaneAngle)
-        {
-            footGap = floor.distance - bodyLength;
-        }
-        else
-        {
-            footGap = Mathf.Max(0f, footGap); // never pull up onto an edge we're only brushing
-        }
-    }
-
-    /// <summary>Remember where we last stood on the platform's top face, upright, to recover to.</summary>
+    /// <summary>Remember where we last stood upright on the platform's top, to recover to.</summary>
     private void RememberSafeSpot()
     {
-        if (PlaneChangeOnCooldown) return;
-        if (Vector3.Angle(acceptedNormal, Vector3.up) > samePlaneAngle) return;
-        if (footGap > 0.2f || footGap < -0.2f) return;
+        if (Vector3.Angle(fieldUp, Vector3.up) > 5f) return;
         lastSafePosition = rb.position;
         lastSafeRotation = rb.rotation;
         hasSafeSpot = true;
     }
 
-    /// <summary>Stuck or lost with the boots on: put the player back where they last stood safely.</summary>
     private void RecoverToSafeSpot()
     {
-        lostGroundSince = -1f;
+        outOfFieldSince = -1f;
         if (!hasSafeSpot) return;
 
         rb.position = lastSafePosition;
         rb.rotation = lastSafeRotation;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
-        acceptedNormal = Vector3.up;
-        smoothedGroundNormal = Vector3.up;
-        targetGroundNormal = Vector3.up;
-        lastPlaneChangeTime = Time.time;
+        fieldUp = Vector3.up;
 
         if (DialogueManager.Instance != null)
             DialogueManager.Instance.ShowDorkMessage("boots_recovered", 4f);
     }
 
-    private bool PlaneChangeOnCooldown => Time.time - lastPlaneChangeTime < planeChangeCooldown;
-
-    /// <summary>Nothing under us: step onto the face we found around the edge, unless we only just switched.</summary>
-    private void WrapOntoNextFace()
+    void OnDrawGizmosSelected()
     {
-        Vector3 current = isGrounded ? acceptedNormal : transform.up;
-        if (Vector3.Angle(current, bestHit.normal) <= samePlaneAngle)
-        {
-            acceptedNormal = bestHit.normal;
-            return;
-        }
-        if (PlaneChangeOnCooldown)
-        {
-            acceptedNormal = current;
-            footGap = 0f; // hold still on this plane until the cooldown ends
-            return;
-        }
-        acceptedNormal = bestHit.normal;
-        lastPlaneChangeTime = Time.time;
-    }
-
-    /// <summary>
-    /// Does the middle of the body actually stand over the candidate surface? A wide sphere cast
-    /// can brush a neighbouring face (like the top of the platform while you stand on its thin
-    /// side); only switch when a ray straight down the middle agrees.
-    /// </summary>
-    private bool CenterIsOver(Vector3 top, float bodyLength, Vector3 down, Vector3 candidate)
-    {
-        return Physics.Raycast(top, -down, out RaycastHit h, bodyLength + AttractionCheckDistance,
-                   platformMask, QueryTriggerInteraction.Ignore)
-               && Vector3.Angle(h.normal, candidate) <= samePlaneAngle;
-    }
-
-    /// <summary>Is there flat surface with this normal reaching minSurfaceSize/2 out from the point, in all four directions?</summary>
-    private bool IsLargeSurface(Vector3 point, Vector3 normal)
-    {
-        Vector3 t1 = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-        Vector3 t2 = Vector3.Cross(normal, t1);
-        float reach = minSurfaceSize * 0.5f;
-        Vector3[] offsets = { t1 * reach, -t1 * reach, t2 * reach, -t2 * reach };
-
-        foreach (var offset in offsets)
-        {
-            Vector3 origin = point + offset + normal * 0.2f;
-            if (!Physics.Raycast(origin, -normal, out RaycastHit h, 0.4f, platformMask, QueryTriggerInteraction.Ignore))
-                return false;
-            if (Vector3.Angle(h.normal, normal) > samePlaneAngle)
-                return false;
-        }
-        return true;
-    }
-
-    private void SmoothGroundNormal()
-    {
-        if (!isGrounded)
-        {
-            smoothedGroundNormal = Vector3.up;
-            return;
-        }
-
-        smoothedGroundNormal = Vector3.Slerp(
-            smoothedGroundNormal,
-            targetGroundNormal,
-            Time.fixedDeltaTime * groundNormalSmoothSpeed
-        );
-
-        smoothedGroundNormal.Normalize();
-        groundNormal = smoothedGroundNormal;
-    }
-
-    private void AlignToSurface()
-    {
-        if (!magnetBootsOn || !isGrounded) return;
-
-        lastGroundNormal = smoothedGroundNormal;
-
-        // Rotate so "up" matches the surface normal, keeping the current heading.
-        Quaternion current = rb.rotation;
-        Quaternion targetRotation = Quaternion.FromToRotation(current * Vector3.up, smoothedGroundNormal) * current;
-
-        Quaternion smoothed = Quaternion.Slerp(
-            current,
-            targetRotation,
-            Mathf.Clamp01(Time.fixedDeltaTime * rotationAlignmentSpeed)
-        );
-        rb.MoveRotation(smoothed);
+        if (!Application.isPlaying || capsule == null) return;
+        Vector3 c = BodyCenter();
+        Gizmos.color = grounded ? Color.green : (inField ? Color.yellow : Color.red);
+        Gizmos.DrawLine(c, c - fieldUp * (capsule.height * 0.5f + Mathf.Max(0f, feetDistance)));
     }
 }
