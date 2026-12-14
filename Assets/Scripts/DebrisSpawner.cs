@@ -130,9 +130,9 @@ public class DebrisSpawner : MonoBehaviour
             // shiny metal and can't be mistaken for ordinary orange scrap.
             block.SetTexture("_BaseMap", Texture2D.whiteTexture);
             block.SetTexture("_MainTex", Texture2D.whiteTexture);
-            block.SetTexture("_MetallicGlossMap", Texture2D.whiteTexture);
+            block.SetTexture("_MetallicGlossMap", Texture2D.grayTexture); // half metallic if the material uses a metallic map
             block.SetFloat("_Metallic", 0.5f); // fully metallic would mirror black space and look dark
-            block.SetFloat("_Smoothness", 0.65f);
+            block.SetFloat("_Smoothness", 0.8f);
             r.SetPropertyBlock(block);
         }
     }
