@@ -13,8 +13,10 @@ public enum ItemType
     Ice,
     DataFragment,
     BiologyChunk,
-    Fasteners     // Bolts, rivets and clips from Aquatican rocket wreckage. Holds hull plates together.
-                  // (Added at the end so existing saved values keep their numbers.)
+    Fasteners,    // Bolts, rivets and clips from Aquatican rocket wreckage. Holds hull plates together.
+    Gold,         // "Worthless", says DORK. Secretly sporkconium (see Sporkconium.cs).
+    Copper        // Conducts power through wired deck plates.
+    // (New types go at the end so existing saved values keep their numbers.)
 }
 
 public class Inventory : MonoBehaviour

@@ -20,6 +20,8 @@ public class InventoryPanel : MonoBehaviour
     public Sprite dataFragmentIcon;
     public Sprite biologyChunkIcon;
     public Sprite fastenersIcon;
+    public Sprite goldIcon;
+    public Sprite copperIcon;
 
     public bool IsOpen => panelRoot != null && panelRoot.activeSelf;
 
@@ -32,6 +34,14 @@ public class InventoryPanel : MonoBehaviour
     {
         public GameObject go;
         public TextMeshProUGUI countText;
+        public TextMeshProUGUI labelText;
+    }
+
+    /// <summary>Re-read item names (e.g. after Gold is revealed as Sporkconium).</summary>
+    public void RefreshLabels()
+    {
+        foreach (var kv in rows)
+            if (kv.Value.labelText != null) kv.Value.labelText.text = ItemNames.Display(kv.Key);
     }
 
     void Awake()
@@ -194,7 +204,7 @@ public class InventoryPanel : MonoBehaviour
         labelGO.transform.SetParent(row.transform, false);
         labelGO.GetComponent<RectTransform>().sizeDelta = new Vector2(360, 32);
         var labelTMP = labelGO.AddComponent<TextMeshProUGUI>();
-        labelTMP.text = type.ToString();
+        labelTMP.text = ItemNames.Display(type);
         labelTMP.fontSize = 22;
         labelTMP.color = Color.white;
         labelTMP.alignment = TextAlignmentOptions.MidlineLeft;
@@ -208,7 +218,7 @@ public class InventoryPanel : MonoBehaviour
         countTMP.color = Color.white;
         countTMP.alignment = TextAlignmentOptions.MidlineRight;
 
-        rows[type] = new PanelRow { go = row, countText = countTMP };
+        rows[type] = new PanelRow { go = row, countText = countTMP, labelText = labelTMP };
     }
 
     Sprite GetIconFor(ItemType type)
@@ -223,6 +233,8 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.DataFragment: return dataFragmentIcon;
             case ItemType.BiologyChunk: return biologyChunkIcon;
             case ItemType.Fasteners: return fastenersIcon;
+            case ItemType.Gold: return goldIcon;
+            case ItemType.Copper: return copperIcon;
         }
         return null;
     }
@@ -239,6 +251,8 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.DataFragment: return new Color(1f, 0.9f, 0.3f);
             case ItemType.BiologyChunk: return new Color(0.9f, 0.4f, 0.4f);
             case ItemType.Fasteners: return new Color(0.35f, 0.85f, 0.75f);
+            case ItemType.Gold: return new Color(1f, 0.78f, 0.25f);
+            case ItemType.Copper: return new Color(0.85f, 0.45f, 0.25f);
         }
         return Color.white;
     }

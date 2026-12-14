@@ -35,6 +35,13 @@ public class TileType : ScriptableObject
     [Tooltip("Look of the tile. Leave empty to match the starting platform.")]
     public Material material;
 
+    [Header("Power")]
+    [Tooltip("Wired tile: glowing conduit strip and a deck light. (Later: powers sealed rooms, oxygen...)")]
+    public bool poweredLight = false;
+    public Color lightColor = new Color(1f, 0.85f, 0.65f);
+    public float lightRange = 7f;
+    public float lightIntensity = 2.5f;
+
     [Tooltip("Localization key DORK says when you research this tile. Optional.")]
     public string researchedLineKey = "";
 
@@ -71,5 +78,5 @@ public class TileType : ScriptableObject
         return sb.ToString();
     }
 
-    public static string Pretty(ItemType t) => t == ItemType.Aluminum ? "scrap metal" : t.ToString().ToLower();
+    public static string Pretty(ItemType t) => t == ItemType.Aluminum ? "scrap metal" : ItemNames.Display(t).ToLower();
 }

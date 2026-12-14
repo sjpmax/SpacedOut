@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1322f65ad6cf4f25b97835689a648f98, type: 3}
+  m_Name: WiredPlate
+  m_EditorClassIdentifier: 
+  displayName: Wired Plate
+  description: A hull plate with copper run through it. Lights up the deck. Later
+    it'll power the things that keep you breathing.
+  costs:
+  - item: 0
+    amount: 4
+  - item: 7
+    amount: 2
+  - item: 9
+    amount: 2
+  researched: 0
+  material: {fileID: 0}
+  poweredLight: 1
+  lightColor: {r: 1, g: 0.85, b: 0.65, a: 1}
+  lightRange: 7
+  lightIntensity: 2.5
+  researchedLineKey: copper_research

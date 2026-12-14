@@ -112,6 +112,14 @@ public class PlatformBuilder : MonoBehaviour
             DialogueManager.Instance.ShowDorkMessage(type.researchedLineKey, 5f);
     }
 
+    /// <summary>Research a tile type by its asset name (e.g. "WiredPlate").</summary>
+    public void ResearchByName(string assetName)
+    {
+        foreach (var t in tileTypes)
+            if (t != null && t.name == assetName) { Research(t); return; }
+        Debug.LogWarning($"[Builder] No tile type named {assetName} in Resources/TileTypes.");
+    }
+
     // ------------------------------------------------------------------ mode
 
     void ToggleBuildMode()
@@ -295,6 +303,8 @@ public class PlatformBuilder : MonoBehaviour
         var mat = type.material != null ? type.material : defaultTileMaterial;
         if (mat != null) tile.GetComponent<Renderer>().sharedMaterial = mat;
 
+        if (type.poweredLight) AddPower(tile, type);
+
         var placed = tile.AddComponent<PlacedTile>();
         placed.type = type;
         placed.cell = aimCell;
@@ -307,6 +317,33 @@ public class PlatformBuilder : MonoBehaviour
             firstTileLineShown = true;
             if (DialogueManager.Instance != null) DialogueManager.Instance.ShowDorkMessage("build_first_tile", 5f);
         }
+    }
+
+    /// <summary>Wired plate: a glowing copper conduit across the deck and a light above it.</summary>
+    void AddPower(GameObject tile, TileType type)
+    {
+        var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        strip.name = "Conduit";
+        Destroy(strip.GetComponent<Collider>());
+        strip.transform.SetParent(tile.transform, false);
+        // Local space of the tile is scaled to cellSize x thickness x cellSize, so use fractions.
+        strip.transform.localPosition = new Vector3(0f, 0.5f + 0.01f / tileThickness, 0f);
+        strip.transform.localScale = new Vector3(0.9f, 0.04f / tileThickness, 0.06f / cellSize);
+        var shader = Shader.Find("Universal Render Pipeline/Unlit");
+        var mat = new Material(shader != null ? shader : Shader.Find("Sprites/Default"));
+        mat.SetColor("_BaseColor", type.lightColor * 3f); // HDR so bloom glows it
+        strip.GetComponent<Renderer>().sharedMaterial = mat;
+        strip.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        var lightGO = new GameObject("Deck Light");
+        lightGO.transform.SetParent(tile.transform, false);
+        lightGO.transform.position = tile.transform.position + Vector3.up * (tileThickness * 0.5f + 1.2f);
+        var light = lightGO.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.color = type.lightColor;
+        light.range = type.lightRange;
+        light.intensity = type.lightIntensity;
+        light.shadows = LightShadows.None;
     }
 
     bool CanRemove(Vector2Int cell, out string problem)

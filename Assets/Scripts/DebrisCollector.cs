@@ -128,13 +128,28 @@ public class DebrisCollector : MonoBehaviour
         Debug.Log($"Collected metal scrap! Total: {metalAfter}");
     }
 
+    private static bool firstCopperSeen;
+
     void CollectItem(DebrisItem item)
     {
         if (Inventory.Instance != null)
             Inventory.Instance.Add(item.item, item.amount);
 
-        if (DialogueManager.Instance != null && !string.IsNullOrEmpty(item.dorkLineKey))
-            DialogueManager.Instance.ShowDorkMessage(item.dorkLineKey, 4f);
+        string line = item.dorkLineKey;
+
+        // Gold: DORK's opinion changes once it's revealed as sporkconium.
+        if (item.item == ItemType.Gold && Sporkconium.Revealed) line = "sporkconium_collected";
+
+        // First copper ever: DORK works out how to wire the deck, unlocking Wired Plates.
+        if (item.item == ItemType.Copper && !firstCopperSeen)
+        {
+            firstCopperSeen = true;
+            line = ""; // the research line says it all
+            if (PlatformBuilder.Instance != null) PlatformBuilder.Instance.ResearchByName("WiredPlate");
+        }
+
+        if (DialogueManager.Instance != null && !string.IsNullOrEmpty(line))
+            DialogueManager.Instance.ShowDorkMessage(line, 4f);
 
         Debug.Log($"Collected {item.amount} {item.item}");
     }

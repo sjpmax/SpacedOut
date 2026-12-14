@@ -154,6 +154,34 @@
     {
       "key": "build_cant_remove",
       "value": "Can't pull that one. Either you're standing on it or something would float off. Possibly you."
+    },
+    {
+      "key": "gold_collected",
+      "value": "Gold. Soft, heavy, useless. Can't build with it, can't breathe it. Press J to chuck it overboard."
+    },
+    {
+      "key": "gold_jettison",
+      "value": "Bye, shiny rocks. Good riddance. Nobody will ever regret this."
+    },
+    {
+      "key": "sporkconium_reveal",
+      "value": "Oh my stars, those gold chunks were SPORKCONIUM! We've been throwing away thousands of dollars worth of that stuff!"
+    },
+    {
+      "key": "sporkconium_collected",
+      "value": "Sporkconium! Hold onto that one. Tightly. With both hands."
+    },
+    {
+      "key": "sporkconium_no_jettison",
+      "value": "Absolutely not. That's sporkconium. I will lock your arms."
+    },
+    {
+      "key": "copper_collected",
+      "value": "More copper. Lovely, conductive copper."
+    },
+    {
+      "key": "copper_research",
+      "value": "Copper! Conductive! I could run power through the deck... Researching... Done. You can now build Wired Plates. They glow. You're welcome."
     }
   ]
 }
