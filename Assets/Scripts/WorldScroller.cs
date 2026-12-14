@@ -18,7 +18,8 @@ public class WorldScroller : MonoBehaviour
     }
 
     [Header("Visual drift (debris + starfield)")]
-    public float travelSpeed = 20f;
+    [Tooltip("How fast debris and stars stream past, in metres per second. Slow enough to walk over and grab things.")]
+    public float travelSpeed = 6f;
     public double distanceTravelled;
 
     [Header("Years-to-Federation-Hub countdown")]

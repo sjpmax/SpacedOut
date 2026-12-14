@@ -19,6 +19,16 @@ public class DialogueManager : MonoBehaviour
     public float outlineWidth = 0.2f;
     public Color outlineColor = Color.black;
 
+    [Header("Layout")]
+    [Tooltip("At start, place the text box just to the right of the DORK icon so the words never sit under it.")]
+    public bool layoutBesideIcon = true;
+    [Tooltip("Gap in canvas pixels between the DORK icon and the text.")]
+    public float iconGap = 24f;
+    [Tooltip("Width of the text box in canvas pixels. Long lines wrap.")]
+    public float textBoxWidth = 1100f;
+    public float textBoxHeight = 320f;
+    public float layoutFontSize = 32f;
+
     [Header("Typewriter Settings")]
     public float defaultTypeSpeed = 0.03f;
     public bool skipOnClick = true;
@@ -93,6 +103,41 @@ public class DialogueManager : MonoBehaviour
     {
         if (dialogueText != null)
             dialogueText.text = "";
+        if (layoutBesideIcon)
+            LayoutBesideIcon();
+    }
+
+    // Puts the top-left corner of the text box just right of the DORK icon,
+    // lined up with the icon's top edge. Works in the icon's parent space, so
+    // it holds at any screen size the Canvas Scaler produces.
+    void LayoutBesideIcon()
+    {
+        if (dialogueText == null) return;
+        var icon = FindFirstObjectByType<DialogueIcon>(FindObjectsInactive.Include);
+        if (icon == null) return;
+
+        var iconRect = icon.transform as RectTransform;
+        var textRect = dialogueText.rectTransform;
+        if (iconRect == null) return;
+        if (textRect.parent != iconRect.parent) textRect.SetParent(iconRect.parent, false);
+
+        Vector3[] corners = new Vector3[4]; // bottom-left, top-left, top-right, bottom-right
+        iconRect.GetWorldCorners(corners);
+        var parent = (RectTransform)iconRect.parent;
+        Vector3 topRight = parent.InverseTransformPoint(corners[2]);
+
+        textRect.localScale = Vector3.one;
+        textRect.anchorMin = textRect.anchorMax = new Vector2(0.5f, 0.5f);
+        textRect.pivot = new Vector2(0f, 1f);
+        textRect.anchoredPosition = new Vector2(topRight.x + iconGap, topRight.y);
+        textRect.sizeDelta = new Vector2(textBoxWidth, textBoxHeight);
+
+        dialogueText.margin = Vector4.zero;
+        dialogueText.enableAutoSizing = false;
+        dialogueText.fontSize = layoutFontSize;
+        dialogueText.textWrappingMode = TextWrappingModes.Normal;
+        dialogueText.horizontalAlignment = HorizontalAlignmentOptions.Left;
+        dialogueText.verticalAlignment = VerticalAlignmentOptions.Top;
     }
 
     void Update()

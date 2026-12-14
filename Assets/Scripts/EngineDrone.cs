@@ -29,7 +29,7 @@ public class EngineDrone : MonoBehaviour
     [Range(0f, 1f)] public float swellRate = 0.08f;
 
     [Tooltip("Travel speed that plays the drone at its base pitch.")]
-    public float referenceSpeed = 20f;
+    public float referenceSpeed = 6f;
 
     // Audio thread state. OnAudioFilterRead runs on the audio thread, so it may only read
     // these plain fields, never the Unity API.

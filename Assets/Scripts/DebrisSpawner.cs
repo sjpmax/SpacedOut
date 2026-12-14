@@ -14,6 +14,16 @@ public class DebrisSpawner : MonoBehaviour
     public float horizontalRange = 15f;
     public float verticalRange = 10f;
 
+    [Header("Reachability")]
+    [Tooltip("Share of debris whose path passes close enough to the platform to grab. The rest float by out of reach.")]
+    [Range(0f, 1f)] public float reachableChance = 0.4f;
+    [Tooltip("How far past the platform's edge a piece can pass and still be grabbable (player height plus pickup range).")]
+    public float reachMargin = 3f;
+    [Tooltip("Gap between the platform's edge and a grabbable piece's path, so pieces skim past instead of hitting the hull.")]
+    public float reachClearance = 0.6f;
+    [Tooltip("Physics layers that make up the platform, used to measure how big it is now.")]
+    public LayerMask platformLayers = 1 << 6;
+
     [Header("Size Variation")]
     public float minScale = 0.5f;  // Smallest debris
     public float maxScale = 3f;  // Largest debris
@@ -39,6 +49,8 @@ public class DebrisSpawner : MonoBehaviour
     public bool tutorialMode = true; // Spawn mostly ice during tutorial
 
     private Transform platform;
+    private Bounds platformBounds;
+    private float nextBoundsRefresh;
 
     void Start()
     {
@@ -53,10 +65,7 @@ public class DebrisSpawner : MonoBehaviour
         if (TutorialManager.Instance != null && TutorialManager.Instance.IsInAwakening)
             return;
 
-        Vector3 spawnPos = platform.position + Vector3.forward * spawnDistance;
-        spawnPos.x += Random.Range(-horizontalRange, horizontalRange);
-        spawnPos.y += Random.Range(-verticalRange, verticalRange);
-        spawnPos.z += Random.Range(-5f, 5f);
+        Vector3 spawnPos = PickSpawnPosition();
 
         GameObject debrisToSpawn;
 
@@ -139,6 +148,67 @@ public class DebrisSpawner : MonoBehaviour
             block.SetColor("_Color", wreckageColor);
             r.SetPropertyBlock(block);
         }
+    }
+
+    // Picks where a new piece starts, ahead of the platform. About
+    // reachableChance of pieces fly through a thin band hugging the platform's
+    // outline (including its top and underside, since magnet boots let the
+    // player walk there). The rest fly past further out. The band grows with
+    // the platform as the player builds.
+    Vector3 PickSpawnPosition()
+    {
+        Bounds b = GetPlatformBounds();
+        float z = b.center.z + b.extents.z + spawnDistance + Random.Range(-5f, 5f);
+
+        float innerX = b.extents.x + reachClearance;
+        float innerY = b.extents.y + reachClearance;
+        float outerX = b.extents.x + reachMargin;
+        float outerY = b.extents.y + reachMargin;
+
+        Vector2 offset;
+        if (Random.value < reachableChance)
+        {
+            // Ring between the inner (clearance) and outer (reach) rectangles.
+            offset = RandomInRing(innerX, innerY, outerX, outerY);
+        }
+        else
+        {
+            // Out of reach: beyond the reach rectangle, within the old spawn range.
+            float farX = Mathf.Max(outerX + 2f, horizontalRange);
+            float farY = Mathf.Max(outerY + 2f, verticalRange);
+            offset = RandomInRing(outerX, outerY, farX, farY);
+        }
+        return new Vector3(b.center.x + offset.x, b.center.y + offset.y, z);
+    }
+
+    // Uniform-ish point inside the outer rectangle but outside the inner one.
+    static Vector2 RandomInRing(float innerX, float innerY, float outerX, float outerY)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            var p = new Vector2(Random.Range(-outerX, outerX), Random.Range(-outerY, outerY));
+            if (Mathf.Abs(p.x) > innerX || Mathf.Abs(p.y) > innerY) return p;
+        }
+        return new Vector2(outerX * (Random.value < 0.5f ? -1f : 1f), Random.Range(-outerY, outerY));
+    }
+
+    Bounds GetPlatformBounds()
+    {
+        if (Time.time < nextBoundsRefresh && platformBounds.size != Vector3.zero) return platformBounds;
+        nextBoundsRefresh = Time.time + 2f;
+
+        bool found = false;
+        Bounds b = new Bounds(platform.position, Vector3.zero);
+        foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
+        {
+            if (c.isTrigger || (platformLayers.value & (1 << c.gameObject.layer)) == 0) continue;
+            if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic) continue; // loose objects, not hull
+            if (!found) { b = c.bounds; found = true; }
+            else b.Encapsulate(c.bounds);
+        }
+        if (!found) b = new Bounds(platform.position, new Vector3(8f, 1f, 8f));
+        platformBounds = b;
+        return b;
     }
 
     public void EndTutorialMode()
