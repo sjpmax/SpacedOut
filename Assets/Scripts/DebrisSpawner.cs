@@ -126,8 +126,13 @@ public class DebrisSpawner : MonoBehaviour
             r.GetPropertyBlock(block);
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
-            block.SetFloat("_Metallic", 1f);
-            block.SetFloat("_Smoothness", 0.75f);
+            // Drop the rusty scrap texture so gold and copper read as clean,
+            // shiny metal and can't be mistaken for ordinary orange scrap.
+            block.SetTexture("_BaseMap", Texture2D.whiteTexture);
+            block.SetTexture("_MainTex", Texture2D.whiteTexture);
+            block.SetTexture("_MetallicGlossMap", Texture2D.whiteTexture);
+            block.SetFloat("_Metallic", 0.5f); // fully metallic would mirror black space and look dark
+            block.SetFloat("_Smoothness", 0.65f);
             r.SetPropertyBlock(block);
         }
     }
@@ -146,6 +151,8 @@ public class DebrisSpawner : MonoBehaviour
             r.GetPropertyBlock(block);
             block.SetColor("_BaseColor", wreckageColor);
             block.SetColor("_Color", wreckageColor);
+            block.SetTexture("_BaseMap", Texture2D.whiteTexture);
+            block.SetTexture("_MainTex", Texture2D.whiteTexture);
             r.SetPropertyBlock(block);
         }
     }
