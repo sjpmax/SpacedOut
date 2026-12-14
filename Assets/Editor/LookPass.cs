@@ -20,14 +20,24 @@ public static class LookPass
 {
     // ---- palette (change here, or tweak on the objects afterwards) ----
     static readonly Color SunColor = new Color(1.00f, 0.93f, 0.82f);
-    const float SunIntensity = 2.6f;
+    const float SunIntensity = 3.2f;
     static readonly Vector3 SunAngles = new Vector3(32f, -55f, 0f);
 
     static readonly Color FillColor = new Color(0.30f, 0.45f, 0.95f);
     const float FillIntensity = 0.35f;
     static readonly Vector3 FillAngles = new Vector3(-25f, 125f, 0f);
 
-    static readonly Color AmbientColor = new Color(0.035f, 0.045f, 0.08f);
+    // Ambient: dark, but not black, or anything in shadow disappears.
+    static readonly Color AmbientSky = new Color(0.17f, 0.19f, 0.26f);
+    static readonly Color AmbientEquator = new Color(0.11f, 0.12f, 0.15f);
+    static readonly Color AmbientGround = new Color(0.07f, 0.06f, 0.06f);
+
+    // Hull: the Yughues plate is fully metallic and mirror smooth. In space there's nothing
+    // bright for metal to reflect, so it rendered black with one hot sun highlight.
+    // The hull copy is rough painted steel that takes the sunlight.
+    const string HullMaterialPath = "Assets/Materials/Hull_Rust.mat";
+    const float HullMetallic = 0.15f;
+    const float HullSmoothness = 0.35f;
 
     static readonly Color IceBase = new Color(0.55f, 0.82f, 1.00f);
     static readonly Color IceGlow = new Color(0.15f, 0.55f, 1.00f);
@@ -47,11 +57,12 @@ public static class LookPass
         SetupRenderer();
         SetupPostProcessing();
         SetupIce();
+        SetupHull();
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();
-        Debug.Log("[Look Pass] Applied. Save the scene (Ctrl+S) to keep it. Tweak: 'Sun', 'Blue Fill', 'Global Volume', and Assets/Materials/Ice_Glow.");
+        Debug.Log("[Look Pass] Applied. Save the scene (Ctrl+S) to keep it. Tweak: 'Sun', 'Blue Fill', 'Global Volume', Assets/Materials/Ice_Glow and Hull_Rust.");
     }
 
     // ------------------------------------------------------------------ lights
@@ -110,9 +121,12 @@ public static class LookPass
     static void SetupEnvironment(Light sun)
     {
         // RenderSettings isn't a scene object Undo can track reliably, so this part isn't undoable.
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = AmbientColor;
-        RenderSettings.reflectionIntensity = 0.4f;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = AmbientSky;
+        RenderSettings.ambientEquatorColor = AmbientEquator;
+        RenderSettings.ambientGroundColor = AmbientGround;
+        RenderSettings.ambientIntensity = 1f;
+        RenderSettings.reflectionIntensity = 1f;
         RenderSettings.sun = sun;
         RenderSettings.fog = false;
 
@@ -191,7 +205,7 @@ public static class LookPass
             bloom.highQualityFiltering.Override(true);
 
             var color = Get<ColorAdjustments>(p);
-            color.postExposure.Override(0.25f);
+            color.postExposure.Override(0.5f);
             color.contrast.Override(18f);
             color.saturation.Override(8f);
             color.colorFilter.Override(Color.white);
@@ -271,6 +285,49 @@ public static class LookPass
             }
             PrefabUtility.SaveAsPrefabAsset(root, path);
             PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    /// <summary>
+    /// Give the platform a rough, lit hull material: a copy of whatever it uses now, with the
+    /// metallic map removed and the shine turned down. The original pack material isn't touched.
+    /// </summary>
+    static void SetupHull()
+    {
+        var hull = AssetDatabase.LoadAssetAtPath<Material>(HullMaterialPath);
+        var renderers = new List<Renderer>();
+        foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            if (r.gameObject.layer == LayerMask.NameToLayer("MainPlatform") && r.sharedMaterial != null)
+                renderers.Add(r);
+
+        if (hull == null)
+        {
+            Material source = null;
+            foreach (var r in renderers)
+                if (r.sharedMaterial.name.StartsWith("M_YFMeM")) { source = r.sharedMaterial; break; }
+            if (source == null) { Debug.LogWarning("[Look Pass] Platform material not found; hull left as is."); return; }
+
+            EnsureFolder("Assets/Materials");
+            hull = new Material(source) { name = "Hull_Rust" };
+            AssetDatabase.CreateAsset(hull, HullMaterialPath);
+        }
+
+        Undo.RecordObject(hull, "Hull material");
+        if (hull.HasProperty("_MetallicGlossMap")) hull.SetTexture("_MetallicGlossMap", null);
+        hull.DisableKeyword("_METALLICSPECGLOSSMAP");
+        hull.SetFloat("_Metallic", HullMetallic);
+        hull.SetFloat("_Smoothness", HullSmoothness);
+        hull.SetFloat("_SmoothnessTextureChannel", 0f);
+        EditorUtility.SetDirty(hull);
+
+        foreach (var r in renderers)
+        {
+            if (!r.sharedMaterial.name.StartsWith("M_YFMeM") && r.sharedMaterial != hull) continue;
+            Undo.RecordObject(r, "Hull material");
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i] != null && mats[i].name.StartsWith("M_YFMeM")) mats[i] = hull;
+            r.sharedMaterials = mats;
         }
     }
 
