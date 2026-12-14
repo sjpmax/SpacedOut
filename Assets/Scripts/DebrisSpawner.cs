@@ -18,6 +18,14 @@ public class DebrisSpawner : MonoBehaviour
     public float minScale = 0.5f;  // Smallest debris
     public float maxScale = 3f;  // Largest debris
 
+    [Header("Rocket wreckage (Fasteners)")]
+    [Tooltip("Chance that a spawned piece is Aquatican rocket wreckage, which gives Fasteners instead of metal.")]
+    [Range(0f, 1f)] public float wreckageChance = 0.25f;
+    [Tooltip("Fasteners per wreckage piece.")]
+    public int fastenersPerWreckage = 2;
+    [Tooltip("Paint colour of the wreckage, so it reads differently from plain scrap.")]
+    public Color wreckageColor = new Color(0.35f, 0.85f, 0.75f);
+
     [Header("Tutorial Settings")]
     public bool tutorialMode = true; // Spawn mostly ice during tutorial
 
@@ -67,10 +75,32 @@ public class DebrisSpawner : MonoBehaviour
         float randomScale = Random.Range(minScale, maxScale);
         spawnedDebris.transform.localScale = Vector3.one * randomScale;
 
+        // Some pieces are wreckage from the Aquatican rocket: painted panels full of bolts.
+        if (Random.value < wreckageChance && metalDebrisPrefabs.Length > 0)
+            MakeWreckage(spawnedDebris);
+
         // Drift backward past the (stationary) platform. DebrisDrifter's
         // RequireComponent will attach a Rigidbody if the prefab lacks one.
         if (spawnedDebris.GetComponent<DebrisDrifter>() == null)
             spawnedDebris.AddComponent<DebrisDrifter>();
+    }
+
+    void MakeWreckage(GameObject debris)
+    {
+        var item = debris.AddComponent<DebrisItem>();
+        item.item = ItemType.Fasteners;
+        item.amount = fastenersPerWreckage;
+        item.dorkLineKey = "fasteners_collected";
+        debris.name = "Rocket Wreckage";
+
+        var block = new MaterialPropertyBlock();
+        foreach (var r in debris.GetComponentsInChildren<Renderer>())
+        {
+            r.GetPropertyBlock(block);
+            block.SetColor("_BaseColor", wreckageColor);
+            block.SetColor("_Color", wreckageColor);
+            r.SetPropertyBlock(block);
+        }
     }
 
     public void EndTutorialMode()

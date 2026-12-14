@@ -289,6 +289,9 @@ public class PlayerController : MonoBehaviour
         inField = feetDistance <= AttractionCheckDistance;
     }
 
+    /// <summary>Re-scan the platform on the next physics step (call after building or removing a tile).</summary>
+    public void RefreshStructureNow() => nextStructureRefresh = 0f;
+
     /// <summary>Collect the colliders big enough to count as platform. Crates and other small bumps are left out.</summary>
     private void RefreshStructure()
     {

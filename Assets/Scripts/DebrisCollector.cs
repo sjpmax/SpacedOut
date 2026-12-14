@@ -24,7 +24,7 @@ public class DebrisCollector : MonoBehaviour
 
         foreach (Collider debris in nearbyDebris)
         {
-            if (debris.CompareTag("Ice") || debris.CompareTag("Metal"))
+            if (debris.GetComponentInParent<DebrisItem>() != null || debris.CompareTag("Ice") || debris.CompareTag("Metal"))
             {
                 CollectDebris(debris.gameObject);
                 break; // Only collect one per frame
@@ -34,6 +34,16 @@ public class DebrisCollector : MonoBehaviour
 
     void CollectDebris(GameObject debris)
     {
+        // Debris that says what it gives (e.g. rocket wreckage -> Fasteners) goes straight to the inventory.
+        var item = debris.GetComponentInParent<DebrisItem>();
+        if (item != null)
+        {
+            CollectItem(item);
+            PlayCollectionEffects();
+            Destroy(item.gameObject);
+            return;
+        }
+
         string debrisType = debris.tag;
 
         switch (debrisType)
@@ -116,6 +126,17 @@ public class DebrisCollector : MonoBehaviour
         }
 
         Debug.Log($"Collected metal scrap! Total: {metalAfter}");
+    }
+
+    void CollectItem(DebrisItem item)
+    {
+        if (Inventory.Instance != null)
+            Inventory.Instance.Add(item.item, item.amount);
+
+        if (DialogueManager.Instance != null && !string.IsNullOrEmpty(item.dorkLineKey))
+            DialogueManager.Instance.ShowDorkMessage(item.dorkLineKey, 4f);
+
+        Debug.Log($"Collected {item.amount} {item.item}");
     }
 
     void PlayCollectionEffects()

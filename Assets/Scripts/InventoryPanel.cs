@@ -19,6 +19,7 @@ public class InventoryPanel : MonoBehaviour
     public Sprite iceIcon;
     public Sprite dataFragmentIcon;
     public Sprite biologyChunkIcon;
+    public Sprite fastenersIcon;
 
     public bool IsOpen => panelRoot != null && panelRoot.activeSelf;
 
@@ -221,6 +222,7 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.Ice: return iceIcon;
             case ItemType.DataFragment: return dataFragmentIcon;
             case ItemType.BiologyChunk: return biologyChunkIcon;
+            case ItemType.Fasteners: return fastenersIcon;
         }
         return null;
     }
@@ -236,6 +238,7 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.Ice: return new Color(0.5f, 0.8f, 1f);
             case ItemType.DataFragment: return new Color(1f, 0.9f, 0.3f);
             case ItemType.BiologyChunk: return new Color(0.9f, 0.4f, 0.4f);
+            case ItemType.Fasteners: return new Color(0.35f, 0.85f, 0.75f);
         }
         return Color.white;
     }

@@ -138,6 +138,22 @@
     {
       "key": "boots_recovered",
       "value": "You got yourself wedged somewhere no meat sack should fit. I've reeled you back in. You're welcome."
+    },
+    {
+      "key": "fasteners_collected",
+      "value": "Bolts! Rivets! Little clips! This is wreckage from their rocket. The Aquaticans built it to last. It did not."
+    },
+    {
+      "key": "build_first_tile",
+      "value": "Look at you, expanding our real estate. That's four more square meters of not dying. Do it again."
+    },
+    {
+      "key": "build_cant_afford",
+      "value": "With what? Hull plates need scrap metal AND fasteners. Go fetch, meat sack."
+    },
+    {
+      "key": "build_cant_remove",
+      "value": "Can't pull that one. Either you're standing on it or something would float off. Possibly you."
     }
   ]
 }
