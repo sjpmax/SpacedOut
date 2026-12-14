@@ -23,13 +23,13 @@ public static class LookPass
     const float SunIntensity = 3.2f;
     static readonly Vector3 SunAngles = new Vector3(32f, -55f, 0f);
 
-    static readonly Color FillColor = new Color(0.30f, 0.45f, 0.95f);
-    const float FillIntensity = 0.35f;
+    static readonly Color FillColor = new Color(0.62f, 0.70f, 0.88f); // pale steel blue: a cool hint, not a blue light
+    const float FillIntensity = 0.15f;
     static readonly Vector3 FillAngles = new Vector3(-25f, 125f, 0f);
 
     // Ambient: dark, but not black, or anything in shadow disappears.
-    static readonly Color AmbientSky = new Color(0.17f, 0.19f, 0.26f);
-    static readonly Color AmbientEquator = new Color(0.11f, 0.12f, 0.15f);
+    static readonly Color AmbientSky = new Color(0.16f, 0.17f, 0.20f);
+    static readonly Color AmbientEquator = new Color(0.11f, 0.11f, 0.13f);
     static readonly Color AmbientGround = new Color(0.07f, 0.06f, 0.06f);
 
     // Hull: the Yughues plate is fully metallic and mirror smooth. In space there's nothing
@@ -211,7 +211,7 @@ public static class LookPass
             color.colorFilter.Override(Color.white);
 
             var split = Get<SplitToning>(p);
-            split.shadows.Override(new Color(0.30f, 0.42f, 0.70f));  // cool shadows
+            split.shadows.Override(new Color(0.42f, 0.47f, 0.58f));  // cool shadows
             split.highlights.Override(new Color(1.00f, 0.80f, 0.60f)); // warm highlights
             split.balance.Override(-15f);
 
