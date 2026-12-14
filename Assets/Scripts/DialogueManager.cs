@@ -23,6 +23,8 @@ public class DialogueManager : MonoBehaviour
     [Header("Layout")]
     [Tooltip("At start, place the text box just to the right of the DORK icon so the words never sit under it.")]
     public bool layoutBesideIcon = true;
+    [Tooltip("DORK's portrait. Leave empty to find the object named \"DORK Icon\" (or one with DialogueIcon).")]
+    public RectTransform dorkIcon;
     [Tooltip("Gap in canvas pixels between the DORK icon and the text.")]
     public float iconGap = 24f;
     [Tooltip("Width of the text box in canvas pixels. Long lines wrap.")]
@@ -128,10 +130,7 @@ public class DialogueManager : MonoBehaviour
     void LayoutBesideIcon()
     {
         if (dialogueText == null) return;
-        var icon = FindFirstObjectByType<DialogueIcon>(FindObjectsInactive.Include);
-        if (icon == null) return;
-
-        var iconRect = icon.transform as RectTransform;
+        var iconRect = FindDorkIcon();
         var textRect = dialogueText.rectTransform;
         if (iconRect == null) return;
         if (textRect.parent != iconRect.parent) textRect.SetParent(iconRect.parent, false);
@@ -158,6 +157,15 @@ public class DialogueManager : MonoBehaviour
         dialogueText.verticalAlignment = VerticalAlignmentOptions.Top;
 
         if (showBackdrop) CreateBackdrop(iconRect);
+    }
+
+    RectTransform FindDorkIcon()
+    {
+        if (dorkIcon != null) return dorkIcon;
+        var marked = FindFirstObjectByType<DialogueIcon>(FindObjectsInactive.Include);
+        if (marked != null) return marked.transform as RectTransform;
+        var named = GameObject.Find("DORK Icon");
+        return named != null ? named.transform as RectTransform : null;
     }
 
     void CreateBackdrop(RectTransform iconRect)
