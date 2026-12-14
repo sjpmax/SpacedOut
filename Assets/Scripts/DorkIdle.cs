@@ -1,29 +1,28 @@
 using UnityEngine;
 
 /// <summary>
-/// Keeps the placeholder DORK alive-looking: a gentle hover bob, a little head tilt, and he
-/// turns to face the player. Put on the DORK root; the "Head" child gets the tilt.
+/// Keeps the placeholder DORK alive-looking without moving his body: only the "Head" child
+/// turns to watch the player and does a little curious tilt. Put on the DORK root.
 /// </summary>
 public class DorkIdle : MonoBehaviour
 {
-    [Tooltip("How high the hover bob goes (m).")]
-    public float bobHeight = 0.05f;
-    [Tooltip("Bobs per second.")]
-    public float bobSpeed = 0.6f;
-    [Tooltip("How quickly he turns to face you (higher = snappier).")]
-    public float turnSpeed = 2f;
+    [Tooltip("How quickly the head turns to follow you (higher = snappier).")]
+    public float turnSpeed = 3f;
+    [Tooltip("How far the head can turn left or right (degrees).")]
+    public float maxHeadTurn = 110f;
     [Tooltip("Max curious head tilt (degrees).")]
     public float headTilt = 12f;
 
-    private Vector3 restLocalPosition;
     private Transform head;
     private Transform player;
+    private Quaternion headRest;
+    private float yaw;
     private float seed;
 
     void Start()
     {
-        restLocalPosition = transform.localPosition;
         head = transform.Find("Head");
+        if (head != null) headRest = head.localRotation;
         var pc = FindFirstObjectByType<PlayerController>();
         if (pc != null) player = pc.transform;
         seed = Random.value * 10f;
@@ -31,21 +30,20 @@ public class DorkIdle : MonoBehaviour
 
     void Update()
     {
+        if (head == null) return;
         float t = Time.time + seed;
-        Vector3 upLocal = transform.parent != null ? transform.parent.InverseTransformDirection(transform.up) : transform.up;
-        transform.localPosition = restLocalPosition + upLocal * (Mathf.Sin(t * bobSpeed * Mathf.PI * 2f) * bobHeight);
 
+        float targetYaw = yaw;
         if (player != null)
         {
-            Vector3 toPlayer = Vector3.ProjectOnPlane(player.position - transform.position, transform.up);
-            if (toPlayer.sqrMagnitude > 0.01f)
-            {
-                Quaternion face = Quaternion.LookRotation(toPlayer, transform.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, face, 1f - Mathf.Exp(-turnSpeed * Time.deltaTime));
-            }
+            // Player direction in DORK's own frame, flattened onto his "floor".
+            Vector3 local = transform.InverseTransformPoint(player.position) - head.localPosition;
+            local.y = 0f;
+            if (local.sqrMagnitude > 0.01f)
+                targetYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -maxHeadTurn, maxHeadTurn);
         }
+        yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-turnSpeed * Time.deltaTime));
 
-        if (head != null)
-            head.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 0.37f) * headTilt);
+        head.localRotation = headRest * Quaternion.Euler(0f, yaw, Mathf.Sin(t * 0.37f) * headTilt);
     }
 }

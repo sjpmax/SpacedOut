@@ -82,6 +82,10 @@ public class DebrisCollector : MonoBehaviour
             ResourceManager.Instance.AddOxygen(oxygenGained);
         }
 
+        // Drop a chunk into DORK's glass belly so you can watch it heat up.
+        if (DorkBelly.Instance != null)
+            DorkBelly.Instance.AddChunk();
+
         // Notify tutorial system
         if (TutorialManager.Instance?.debrisTutorial != null)
         {

@@ -5,7 +5,8 @@ using UnityEngine;
 /// <summary>
 /// Menu: Spaced Out > Create DORK Placeholder.
 /// Builds a simple penguin-robot DORK out of primitives on the platform, near the player:
-/// cylinder body, white belly, sphere head, glowing eyes, orange beak, flippers and feet.
+/// cylinder body, a glass belly chamber where ice chunks heat up, sphere head, glowing eyes,
+/// orange beak, flippers and feet. Only the head moves (DorkIdle).
 /// Run it again to rebuild him (the old one is replaced). Move him anywhere afterwards.
 /// </summary>
 public static class DorkPlaceholder
@@ -13,6 +14,7 @@ public static class DorkPlaceholder
     static readonly Color BodyColor = new Color(0.10f, 0.12f, 0.16f);   // dark gunmetal
     static readonly Color BellyColor = new Color(0.90f, 0.90f, 0.86f);  // off-white
     static readonly Color BeakColor = new Color(1.00f, 0.55f, 0.10f);   // safety orange
+    static readonly Color GlassTint = new Color(0.95f, 0.97f, 1.00f, 0.14f); // barely-tinted clear glass
     static readonly Color EyeGlow = new Color(0.20f, 0.90f, 1.00f);     // cyan, HDR glow
 
     [MenuItem("Spaced Out/Create DORK Placeholder")]
@@ -25,13 +27,24 @@ public static class DorkPlaceholder
         var belly = Mat("DORK_Belly", BellyColor, 0f, 0.4f);
         var beak = Mat("DORK_Beak", BeakColor, 0f, 0.5f);
         var eyes = Mat("DORK_Eyes", Color.black, 0f, 0.9f, EyeGlow * 3f);
+        var glass = GlassMat("DORK_Glass", GlassTint);
+        var ice = Mat("DORK_IceChunk", new Color(0.55f, 0.80f, 1.00f), 0f, 0.85f, Color.black);
 
         var root = new GameObject("DORK");
         Undo.RegisterCreatedObjectUndo(root, "Create DORK");
 
         // Sizes in metres; DORK is about 1.1 m tall, roughly waist height on the player.
-        Part(root, "Body", PrimitiveType.Cylinder, new Vector3(0f, 0.35f, 0f), new Vector3(0.55f, 0.35f, 0.5f), Vector3.zero, body);
-        Part(root, "Belly", PrimitiveType.Sphere, new Vector3(0f, 0.35f, 0.14f), new Vector3(0.42f, 0.6f, 0.3f), Vector3.zero, belly);
+        // Body sits a little back so the glass belly has room in front for the chamber.
+        Part(root, "Body", PrimitiveType.Cylinder, new Vector3(0f, 0.35f, -0.08f), new Vector3(0.55f, 0.35f, 0.5f), Vector3.zero, body);
+        var bellyGlass = Part(root, "Belly", PrimitiveType.Sphere, new Vector3(0f, 0.38f, 0.17f), new Vector3(0.40f, 0.52f, 0.36f), Vector3.zero, glass);
+        bellyGlass.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        // Thermal processor: ice chunks inside the glass heat up and melt into oxygen.
+        var chamber = new GameObject("Chamber");
+        chamber.transform.SetParent(root.transform, false);
+        chamber.transform.localPosition = new Vector3(0f, 0.38f, 0.22f);
+        var furnace = chamber.AddComponent<DorkBelly>();
+        furnace.chunkMaterial = ice;
 
         var head = new GameObject("Head");
         head.transform.SetParent(root.transform, false);
@@ -87,6 +100,28 @@ public static class DorkPlaceholder
             Vector3 face = Vector3.ProjectOnPlane(player.transform.position - dork.transform.position, dork.transform.up);
             if (face.sqrMagnitude > 0.01f) dork.transform.rotation = Quaternion.LookRotation(face, dork.transform.up);
         }
+    }
+
+    /// <summary>Clear, transparent URP Lit glass.</summary>
+    static Material GlassMat(string name, Color tint)
+    {
+        var mat = Mat(name, tint, 0f, 0.95f);
+        mat.SetFloat("_Surface", 1f);          // Transparent
+        mat.SetFloat("_Blend", 0f);            // Alpha
+        mat.SetFloat("_AlphaClip", 0f);
+        mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_ZWrite", 0f);
+        mat.SetOverrideTag("RenderType", "Transparent");
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.DisableKeyword("_ALPHATEST_ON");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        mat.SetShaderPassEnabled("ShadowCaster", false);
+        mat.SetShaderPassEnabled("DepthOnly", false);
+        EditorUtility.SetDirty(mat);
+        return mat;
     }
 
     static GameObject Part(GameObject parent, string name, PrimitiveType type, Vector3 pos, Vector3 scale, Vector3 euler, Material mat)
