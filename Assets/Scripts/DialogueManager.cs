@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
+using UnityEngine.UI;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -29,6 +30,13 @@ public class DialogueManager : MonoBehaviour
     public float textBoxHeight = 320f;
     public float layoutFontSize = 32f;
 
+    [Header("Backdrop (behind DORK icon and text)")]
+    [Tooltip("Translucent box behind DORK's icon and words so the green text pops.")]
+    public bool showBackdrop = true;
+    public Color backdropColor = new Color(0.08f, 0.09f, 0.10f, 0.62f);
+    [Tooltip("Padding around the icon and text, in canvas pixels.")]
+    public float backdropPadding = 16f;
+
     [Header("Typewriter Settings")]
     public float defaultTypeSpeed = 0.03f;
     public bool skipOnClick = true;
@@ -41,6 +49,13 @@ public class DialogueManager : MonoBehaviour
     private bool waitingForContinue = false;
     private bool currentWaitForContinue = false;
     private float currentDuration = 0f;
+
+    // Backdrop state, filled in by LayoutBesideIcon.
+    private Image backdrop;
+    private RectTransform backdropRect;
+    private Vector2 iconTopLeft;
+    private Vector2 iconSize;
+    private float backdropFade;
 
     // True while any message is either typing or waiting on screen. Callers
     // (e.g. TutorialManager) can WaitUntil(!IsShowingMessage) to sequence
@@ -124,7 +139,10 @@ public class DialogueManager : MonoBehaviour
         Vector3[] corners = new Vector3[4]; // bottom-left, top-left, top-right, bottom-right
         iconRect.GetWorldCorners(corners);
         var parent = (RectTransform)iconRect.parent;
+        Vector3 bottomLeft = parent.InverseTransformPoint(corners[0]);
         Vector3 topRight = parent.InverseTransformPoint(corners[2]);
+        iconTopLeft = new Vector2(bottomLeft.x, topRight.y);
+        iconSize = new Vector2(topRight.x - bottomLeft.x, topRight.y - bottomLeft.y);
 
         textRect.localScale = Vector3.one;
         textRect.anchorMin = textRect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -138,10 +156,56 @@ public class DialogueManager : MonoBehaviour
         dialogueText.textWrappingMode = TextWrappingModes.Normal;
         dialogueText.horizontalAlignment = HorizontalAlignmentOptions.Left;
         dialogueText.verticalAlignment = VerticalAlignmentOptions.Top;
+
+        if (showBackdrop) CreateBackdrop(iconRect);
+    }
+
+    void CreateBackdrop(RectTransform iconRect)
+    {
+        var go = new GameObject("DORK Backdrop", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        backdropRect = (RectTransform)go.transform;
+        backdropRect.SetParent(iconRect.parent, false);
+        // Draw behind both the icon and the text.
+        int behind = Mathf.Min(iconRect.GetSiblingIndex(), dialogueText.rectTransform.GetSiblingIndex());
+        backdropRect.SetSiblingIndex(behind);
+        backdropRect.anchorMin = backdropRect.anchorMax = new Vector2(0.5f, 0.5f);
+        backdropRect.pivot = new Vector2(0f, 1f);
+
+        backdrop = go.GetComponent<Image>();
+        backdrop.raycastTarget = false;
+        backdrop.color = new Color(backdropColor.r, backdropColor.g, backdropColor.b, 0f);
+        backdropFade = 0f;
+        SizeBackdrop("");
+    }
+
+    // Fit the box around the icon plus however much room the current line needs.
+    void SizeBackdrop(string text)
+    {
+        if (backdropRect == null) return;
+        Vector2 textSize = string.IsNullOrEmpty(text)
+            ? Vector2.zero
+            : dialogueText.GetPreferredValues(text, textBoxWidth, 0f);
+        float textW = Mathf.Min(textSize.x, textBoxWidth);
+        float w = iconSize.x + iconGap + textW + backdropPadding * 2f;
+        float h = Mathf.Max(iconSize.y, textSize.y) + backdropPadding * 2f;
+        backdropRect.anchoredPosition = new Vector2(iconTopLeft.x - backdropPadding, iconTopLeft.y + backdropPadding);
+        backdropRect.sizeDelta = new Vector2(w, h);
+    }
+
+    void UpdateBackdrop()
+    {
+        if (backdrop == null) return;
+        float target = IsShowingMessage ? 1f : 0f;
+        backdropFade = Mathf.MoveTowards(backdropFade, target, Time.deltaTime / 0.15f);
+        var c = backdropColor;
+        c.a *= backdropFade;
+        backdrop.color = c;
     }
 
     void Update()
     {
+        UpdateBackdrop();
+
         if (messageTimer > 0)
         {
             messageTimer -= Time.deltaTime;
@@ -219,6 +283,7 @@ public class DialogueManager : MonoBehaviour
         currentWaitForContinue = waitForContinue;
         isTyping = true;
         dialogueText.text = text;
+        SizeBackdrop(text);
 
         // CRITICAL: Force TextMeshPro to update
         dialogueText.ForceMeshUpdate();
@@ -260,6 +325,7 @@ public class DialogueManager : MonoBehaviour
         {
             waitingForContinue = true;
             dialogueText.text += "\n<size=60%>[press C to continue]</size>";
+            SizeBackdrop(dialogueText.text);
             // The typewriter left maxVisibleCharacters at the pre-hint count,
             // so the appended hint would render invisibly. Uncap it now.
             dialogueText.maxVisibleCharacters = int.MaxValue;

@@ -156,8 +156,12 @@
       "value": "Can't pull that one. Either you're standing on it or something would float off. Possibly you."
     },
     {
+      "key": "gold_first",
+      "value": "Analyzed... don't bother. It looks nice, but we need space treasure, not space trash! <size=70%>(Press J to toss it.)</size>"
+    },
+    {
       "key": "gold_collected",
-      "value": "Gold. Soft, heavy, useless. Can't build with it, can't breathe it. Press J to chuck it overboard."
+      "value": "Eww, seriously, get rid of that."
     },
     {
       "key": "gold_jettison",

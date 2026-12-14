@@ -106,6 +106,9 @@ public class DebrisCollector : MonoBehaviour
 
     void CollectMetal(GameObject metalDebris)
     {
+        if (DorkBelly.Instance != null)
+            DorkBelly.Instance.AddChunk(DorkBelly.Kind.Metal);
+
         int metalAfter = 0;
         if (Inventory.Instance != null)
         {
@@ -133,6 +136,11 @@ public class DebrisCollector : MonoBehaviour
     }
 
     private static bool firstCopperSeen;
+    private static bool firstGoldSeen;
+
+    // Statics survive between Play sessions when domain reload is off; reset them.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { firstCopperSeen = false; firstGoldSeen = false; }
 
     void CollectItem(DebrisItem item)
     {
@@ -142,7 +150,13 @@ public class DebrisCollector : MonoBehaviour
         string line = item.dorkLineKey;
 
         // Gold: DORK's opinion changes once it's revealed as sporkconium.
-        if (item.item == ItemType.Gold && Sporkconium.Revealed) line = "sporkconium_collected";
+        // Before that: a "don't bother" the first time, then disgust.
+        if (item.item == ItemType.Gold)
+        {
+            if (Sporkconium.Revealed) line = "sporkconium_collected";
+            else if (!firstGoldSeen) { firstGoldSeen = true; line = "gold_first"; }
+            else line = "gold_collected";
+        }
 
         // First copper ever: DORK works out how to wire the deck, unlocking Wired Plates.
         if (item.item == ItemType.Copper && !firstCopperSeen)
