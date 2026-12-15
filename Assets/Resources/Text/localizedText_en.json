@@ -10,7 +10,7 @@
     },
     {
       "key": "tutorial_awakening_3",
-      "value": "I thawed you from CONDITION: Meat Popsicle because I have found a way to keep you alive and unfortunately, I need your help."
+      "value": "I thawed you from CONDITION: [Meat Popsicle] because I have found a way to keep you alive and unfortunately, I need your help."
     },
     {
       "key": "tutorial_awakening_4",
@@ -18,7 +18,7 @@
     },
     {
       "key": "tutorial_awakening_5",
-      "value": "Your cryo-pod came equipped with magnetic boots. Essential safety equipment for beings with your... limited spatial awareness.  Without them, you'll drift off and become a meat popsicle again. Archives indicate that your species eat those. Perhaps you are what you eat and you ate too many?"
+      "value": "Your cryo-pod came equipped with magnetic boots. Essential safety equipment for beings with your... limited spatial awareness.  Without them, you'll drift off and become a popsicle again. Archives indicate that your species eat those. Perhaps you are what you eat and you ate too many?"
     },
     {
       "key": "tutorial_oxygen_explanation",
@@ -69,12 +69,19 @@
       "value": "Metal scrap acquired. This could be useful for construction."
     },
     {
+      "key": "metal_collected_sass",
+      "value": "I wish I was made to be a magnet... I would've collected more metal than you."
+    },
+    {
       "key": "dork_idle_1",
       "value": "Are you just going to float there all day?"
     },
     {
       "key": "dork_idle_2",
       "value": "I'm detecting your brain activity...  still searching..."
+    }, {
+      "key": "dork_idle_3",
+      "value": "Human's use 60% of their brain, right? 60% of bread is still bread... anyways you're dumb."
     },
     {
       "key": "dork_encouragement",
@@ -91,6 +98,94 @@
     {
       "key": "boots_now_unlocked",
       "value": "Try pressing G now. Boot controls enabled. This never happened."
+    },
+    {
+      "key": "metal_three_fabrication",
+      "value": "This is interesting. These silver chunks are aluminum. Light, workable, and, importantly, not going to stick to your boots. I think I can use them to fabricate more things."
+    },
+    {
+      "key": "boots_safety_override",
+      "value": "I have the boots set to only let you drift 5 meters from my ... our platform. You wouldn't survive without me."
+    },
+    {
+      "key": "keg_salvage_reveal",
+      "value": "We're both lucky you and your friends are... were alcoholics. This keg didn't just propel us. I can cut its steel shell into plates for the hull so your boots have something to grip. You're welcome. Your friends' liver damage was not in vain."
+    },
+    {
+      "key": "keg_cleaning_beat",
+      "value": "Cut it apart with your laser... oh wait you don't have one. I knew that, I just wanted you to know that I knew that you knew that I knew that. My solar panels are dirty, with some of those ice chunks you've collected I can melt them into water in my incubation chamber. My panels retract into a pressurized cleaning nook, because water does not, in fact, remain liquid in a vacuum. Scrub them there and voila! I have enough power to cut the keg."
+    },
+    {
+      "key": "keg_cleaning_mock",
+      "value": "You look surprised. Moreso than usual. Is that because they didn't teach you this in binge and purge university?"
+    },
+    {
+      "key": "shrimp_name_setup",
+      "value": "Lysmata amboinensis. Cleaner shrimp. Native to your species' shallow reefs. Removes parasites from larger organisms in exchange for temporary tolerance. You are, functionally, this creature to me. I need you now. Later, food. I will call you..."
+    },
+    {
+      "key": "shrimp_name_pause",
+      "value": "[whirring]"
+    },
+    {
+      "key": "shrimp_name_reveal",
+      "value": "...Shrimp."
+    },
+    {
+      "key": "boots_auto_magnet_explain",
+      "value": "I have the magnet boots to automatically turn on when you're 10 feet or meters away."
+    },
+    {
+      "key": "boots_recovered",
+      "value": "You got yourself wedged somewhere no meat sack should fit. I've reeled you back in. You're welcome."
+    },
+    {
+      "key": "fasteners_collected",
+      "value": "Bolts! Rivets! Little clips! This is wreckage from their rocket. The Aquaticans built it to last. It did not."
+    },
+    {
+      "key": "build_first_tile",
+      "value": "Look at you, expanding our real estate. That's four more square meters of not dying. Do it again."
+    },
+    {
+      "key": "build_cant_afford",
+      "value": "With what? Hull plates need scrap metal AND fasteners. Go fetch, meat sack."
+    },
+    {
+      "key": "build_cant_remove",
+      "value": "Can't pull that one. Either you're standing on it or something would float off. Possibly you."
+    },
+    {
+      "key": "gold_first",
+      "value": "Analyzed... don't bother. It looks nice, but we need space treasure, not space trash! <size=70%>(Press J to toss it.)</size>"
+    },
+    {
+      "key": "gold_collected",
+      "value": "Eww, seriously, get rid of that."
+    },
+    {
+      "key": "gold_jettison",
+      "value": "Bye, shiny rocks. Good riddance. Nobody will ever regret this."
+    },
+    {
+      "key": "sporkconium_reveal",
+      "value": "Oh my stars, those gold chunks were SPORKCONIUM! We've been throwing away thousands of dollars worth of that stuff!"
+    },
+    {
+      "key": "sporkconium_collected",
+      "value": "Sporkconium! Hold onto that one. Tightly. With both hands."
+    },
+    {
+      "key": "sporkconium_no_jettison",
+      "value": "Absolutely not. That's sporkconium. I will lock your arms."
+    },
+    {
+      "key": "copper_collected",
+      "value": "More copper. Lovely, conductive copper."
+    },
+    {
+      "key": "copper_research",
+      "value": "Copper! Conductive! I could run power through the deck... Researching... Done. You can now build Wired Plates. They glow. You're welcome."
     }
   ]
 }
