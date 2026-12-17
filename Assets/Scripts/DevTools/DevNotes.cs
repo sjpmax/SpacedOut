@@ -108,10 +108,15 @@ public class DevNotes : MonoBehaviour
         public float changedAt, createdAt;
     }
 
+    [Serializable]
+    class WatcherState { public string state; public string activity; public long updated; }
+
+    string watcherState = "off";   // off | idle | busy
+    string watcherActivity = "";
+
     const int PanelNotes = 5;
     const float PollSeconds = 1.5f;
     const float ShowAfterChangeSeconds = 20f;
-    const float NobodyListeningSeconds = 60f;
 
     readonly List<NoteView> notes = new List<NoteView>();
     float nextPoll;
@@ -124,6 +129,7 @@ public class DevNotes : MonoBehaviour
         nextPoll = Time.unscaledTime + PollSeconds;
 
         string dir = NotesFolder();
+        ReadWatcherState(dir);
         if (!Directory.Exists(dir)) return;
 
         string[] files;
@@ -170,9 +176,30 @@ public class DevNotes : MonoBehaviour
         notes.AddRange(keep);
     }
 
+    void ReadWatcherState(string dir)
+    {
+        string prevState = watcherState, prevActivity = watcherActivity;
+        watcherState = "off";
+        watcherActivity = "";
+        string f = Path.Combine(dir, "watcher.state");
+        if (!File.Exists(f)) return;
+        try
+        {
+            var w = JsonUtility.FromJson<WatcherState>(File.ReadAllText(f));
+            if (w == null || string.IsNullOrEmpty(w.state)) return;
+            long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - w.updated;
+            // The watcher rewrites the file every few seconds while idle, and on every step while busy.
+            bool alive = w.state == "idle" ? age < 20 : w.state == "busy" ? age < 600 : false;
+            if (!alive) return;
+            watcherState = w.state;
+            watcherActivity = w.activity ?? "";
+        }
+        catch { watcherState = prevState; watcherActivity = prevActivity; } // mid-write: keep last values
+    }
+
     bool PanelVisible()
     {
-        if (panelPinned) return true;
+        if (panelPinned || watcherState == "busy") return true;
         foreach (var n in notes)
         {
             if (Time.unscaledTime - n.changedAt < ShowAfterChangeSeconds) return true;
@@ -203,7 +230,18 @@ public class DevNotes : MonoBehaviour
         var area = new Rect(Screen.width - w - 12, 60, w, h);
         GUI.Box(area, GUIContent.none);
         GUILayout.BeginArea(new Rect(area.x + 8, area.y + 6, area.width - 16, area.height - 12));
-        GUILayout.Label(panelPinned ? "Claude notes  (F2 to hide)" : "Claude notes  (F2 to pin)");
+        string watcher = watcherState == "busy" ? "WORKING" : watcherState == "idle" ? "on" : "OFF";
+        GUILayout.Label((panelPinned ? "Claude notes  (F2 to hide)" : "Claude notes  (F2 to pin)") + "     Watcher: " + watcher);
+        var wrapTop = new GUIStyle(GUI.skin.label) { wordWrap = true };
+        if (watcherState == "busy" && !string.IsNullOrEmpty(watcherActivity))
+        {
+            var old = GUI.contentColor;
+            GUI.contentColor = new Color(1f, 0.8f, 0.3f);
+            GUILayout.Label("Claude is: " + watcherActivity, wrapTop);
+            GUI.contentColor = old;
+        }
+        else if (watcherState == "idle" && !string.IsNullOrEmpty(watcherActivity))
+            GUILayout.Label(watcherActivity, wrapTop);
         panelScroll = GUILayout.BeginScrollView(panelScroll);
 
         var wrap = new GUIStyle(GUI.skin.label) { wordWrap = true };
@@ -222,9 +260,9 @@ public class DevNotes : MonoBehaviour
 
             if (!string.IsNullOrEmpty(n.reply))
                 GUILayout.Label("Claude: " + n.reply, wrap);
-            else if (n.status == "new" && Time.unscaledTime - n.createdAt > NobodyListeningSeconds
-                     && Time.unscaledTime - n.createdAt < 9000)
-                GUILayout.Label("Not picked up yet. Is a Claude session processing notes?", wrap);
+            else if ((n.status == "new" || n.status == "seen") && watcherState == "off"
+                     && Time.unscaledTime - n.createdAt > 5 && Time.unscaledTime - n.createdAt < 9000)
+                GUILayout.Label("Watcher is off. Start it from Spaced Out > Dev Notes > Start Watcher.", wrap);
             GUILayout.Space(6);
         }
         GUILayout.EndScrollView();
