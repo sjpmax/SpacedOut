@@ -26,6 +26,7 @@ public class DevNotes : MonoBehaviour
         "PlayerController", "ResourceManager", "PlatformMover", "PlatformBuilder",
         "Inventory", "TutorialManager", "DialogueManager", "DorkPersonalitySystem",
         "DebrisSpawner", "DebrisCollector", "SleepPod", "EngineDrone",
+        "HUDManager", "InventoryPanel", "WorldScroller", "DorkBelly", "DorkIdle",
     };
 
     const int MaxLogLines = 50;
