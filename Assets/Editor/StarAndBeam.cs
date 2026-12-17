@@ -23,8 +23,8 @@ public static class StarAndBeam
     static readonly Color StarColor = new Color(1.00f, 0.86f, 0.70f);
     const float StarIntensity = 1.6f;       // was 3.2 as a near sun; this one is far away
     const float StarDiscDistance = 850f;    // inside the camera's 1000 far clip
-    const float StarDiscSize = 38f;          // about 2.5 degrees across: clearly a sun, not a star
-    const float StarGlow = 25f;             // HDR emission so bloom blows it out into a star
+    const float StarDiscSize = 3.8f;         // small and far: bloom gives it the glow
+    const float StarGlow = 14f;             // HDR emission so bloom blows it out into a star
 
     // ---- front beam ----
     static readonly Color BeamColor = new Color(0.90f, 0.95f, 1.00f); // cool white work light

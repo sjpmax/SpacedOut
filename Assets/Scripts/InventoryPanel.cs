@@ -361,7 +361,7 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.DataFragment: return "Data";
             case ItemType.BiologyChunk: return "Bio";
             case ItemType.Fasteners: return "Bolt";
-            case ItemType.Gold: return Sporkconium.Revealed ? "Sp" : "Au";
+            case ItemType.Gold: return Sporkconium.Revealed ? "Au" : "Sp";
             case ItemType.Copper: return "Cu";
         }
         return type.ToString().Substring(0, 2);
