@@ -14,6 +14,8 @@ using UnityEngine.SceneManagement;
 /// In-game developer notes. Press F1 while playing: the current frame is captured,
 /// a small note window opens, and on Send the screenshot (PNG) plus a game snapshot
 /// (JSON) are written to the project's .devnotes/ folder for Claude Code to pick up.
+/// A panel in the top-right corner shows each note's status and Claude's reply,
+/// read live from the note files (F2 pins it open).
 ///
 /// Editor and development builds only. Creates itself on play, so no scene setup is needed.
 /// </summary>
@@ -86,11 +88,151 @@ public class DevNotes : MonoBehaviour
 
     void Update()
     {
+        PollNotes();
         if (isOpen) return; // Esc / Enter are handled in OnGUI while open
         var kb = Keyboard.current;
-        if (kb != null && kb.f1Key.wasPressedThisFrame)
-            StartCoroutine(CaptureThenOpen());
+        if (kb == null) return;
+        if (kb.f1Key.wasPressedThisFrame) StartCoroutine(CaptureThenOpen());
+        if (kb.f2Key.wasPressedThisFrame) panelPinned = !panelPinned;
     }
+
+    // ---------- live status / reply panel ----------
+
+    [Serializable]
+    class NoteFile { public string status; public string note; public string summary; public string reply; }
+
+    class NoteView
+    {
+        public string file, stamp, status, note, reply;
+        public DateTime lastWrite;
+        public float changedAt, createdAt;
+    }
+
+    const int PanelNotes = 5;
+    const float PollSeconds = 1.5f;
+    const float ShowAfterChangeSeconds = 20f;
+    const float NobodyListeningSeconds = 60f;
+
+    readonly List<NoteView> notes = new List<NoteView>();
+    float nextPoll;
+    bool panelPinned;
+    Vector2 panelScroll;
+
+    void PollNotes()
+    {
+        if (Time.unscaledTime < nextPoll) return;
+        nextPoll = Time.unscaledTime + PollSeconds;
+
+        string dir = NotesFolder();
+        if (!Directory.Exists(dir)) return;
+
+        string[] files;
+        try { files = Directory.GetFiles(dir, "*.json"); } catch { return; }
+        Array.Sort(files, StringComparer.Ordinal); // timestamp names sort by time
+        int start = Mathf.Max(0, files.Length - PanelNotes);
+
+        var keep = new List<NoteView>();
+        for (int i = start; i < files.Length; i++)
+        {
+            string f = files[i];
+            var view = notes.Find(n => n.file == f);
+            DateTime lw;
+            try { lw = File.GetLastWriteTimeUtc(f); } catch { continue; }
+
+            if (view == null || view.lastWrite != lw)
+            {
+                NoteFile data;
+                try { data = JsonUtility.FromJson<NoteFile>(File.ReadAllText(f)); }
+                catch { if (view != null) keep.Add(view); continue; } // half-written; retry next poll
+                if (data == null) continue;
+
+                string reply = !string.IsNullOrEmpty(data.reply) ? data.reply : data.summary;
+                if (view == null)
+                {
+                    view = new NoteView { file = f, stamp = Path.GetFileNameWithoutExtension(f) };
+                    // Notes from before this play session start "quiet" unless still open.
+                    bool fresh = (DateTime.UtcNow - lw).TotalSeconds < 30;
+                    view.createdAt = Time.unscaledTime - (fresh ? 0 : 9999);
+                    view.changedAt = fresh ? Time.unscaledTime : -9999;
+                }
+                else if (view.status != data.status || view.reply != reply)
+                {
+                    view.changedAt = Time.unscaledTime;
+                }
+                view.status = string.IsNullOrEmpty(data.status) ? "new" : data.status;
+                view.note = data.note ?? "";
+                view.reply = reply;
+                view.lastWrite = lw;
+            }
+            keep.Add(view);
+        }
+        notes.Clear();
+        notes.AddRange(keep);
+    }
+
+    bool PanelVisible()
+    {
+        if (panelPinned) return true;
+        foreach (var n in notes)
+        {
+            if (Time.unscaledTime - n.changedAt < ShowAfterChangeSeconds) return true;
+            if (n.status != "done" && Time.unscaledTime - n.createdAt < 9000) return true;
+        }
+        return false;
+    }
+
+    static string StatusLabel(NoteView n, out Color color)
+    {
+        switch (n.status)
+        {
+            case "new":      color = new Color(0.8f, 0.8f, 0.8f); return "SENT";
+            case "seen":     color = new Color(0.4f, 0.8f, 1f);   return "SEEN";
+            case "working":  color = new Color(1f, 0.8f, 0.3f);   return "WORKING";
+            case "done":     color = new Color(0.4f, 1f, 0.5f);   return "DONE";
+            case "question": color = new Color(1f, 0.5f, 0.9f);   return "QUESTION";
+            default:         color = Color.white;                 return n.status.ToUpperInvariant();
+        }
+    }
+
+    void DrawPanel()
+    {
+        if (notes.Count == 0 || !PanelVisible()) return;
+
+        float w = Mathf.Min(440, Screen.width * 0.4f);
+        float h = Mathf.Min(320, Screen.height * 0.5f);
+        var area = new Rect(Screen.width - w - 12, 60, w, h);
+        GUI.Box(area, GUIContent.none);
+        GUILayout.BeginArea(new Rect(area.x + 8, area.y + 6, area.width - 16, area.height - 12));
+        GUILayout.Label(panelPinned ? "Claude notes  (F2 to hide)" : "Claude notes  (F2 to pin)");
+        panelScroll = GUILayout.BeginScrollView(panelScroll);
+
+        var wrap = new GUIStyle(GUI.skin.label) { wordWrap = true };
+        var tag = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+        for (int i = notes.Count - 1; i >= 0; i--) // newest first
+        {
+            var n = notes[i];
+            string label = StatusLabel(n, out Color c);
+            GUILayout.BeginHorizontal();
+            var old = GUI.contentColor;
+            GUI.contentColor = c;
+            GUILayout.Label(label, tag, GUILayout.Width(84));
+            GUI.contentColor = old;
+            GUILayout.Label(Truncate(n.note, 90), wrap);
+            GUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(n.reply))
+                GUILayout.Label("Claude: " + n.reply, wrap);
+            else if (n.status == "new" && Time.unscaledTime - n.createdAt > NobodyListeningSeconds
+                     && Time.unscaledTime - n.createdAt < 9000)
+                GUILayout.Label("Not picked up yet. Is a Claude session processing notes?", wrap);
+            GUILayout.Space(6);
+        }
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
+    }
+
+    static string Truncate(string s, int max) =>
+        string.IsNullOrEmpty(s) || s.Length <= max ? s : s.Substring(0, max - 1) + "…";
 
     IEnumerator CaptureThenOpen()
     {
@@ -138,6 +280,7 @@ public class DevNotes : MonoBehaviour
 
     void OnGUI()
     {
+        DrawPanel();
         if (!isOpen)
         {
             if (Time.unscaledTime < statusUntil)
@@ -206,11 +349,12 @@ public class DevNotes : MonoBehaviour
             j.Field("created", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
             j.Field("screenshot", shot != null ? stamp + ".png" : null);
             j.Raw("snapshot", snapshotJson ?? "{}");
-            j.Field("summary", ""); // filled in by Claude after the fix
+            j.Field("reply", ""); // Claude's answer, shown in the in-game panel
             j.End();
             File.WriteAllText(baseName + ".json", j.ToString());
 
-            ShowStatus($"Note saved: .devnotes/{stamp}.json");
+            ShowStatus($"Note sent: .devnotes/{stamp}.json");
+            nextPoll = 0; // show it in the panel right away
         }
         catch (Exception ex)
         {
