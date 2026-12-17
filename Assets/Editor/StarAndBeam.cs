@@ -99,7 +99,7 @@ public static class StarAndBeam
         var r = disc.GetComponent<Renderer>();
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
-        r.sharedMaterial = Mat("Assets/Materials/Star_Disc.mat", sun.color, sun.color * StarGlow);
+        r.sharedMaterial = Glow("Assets/Materials/Star_Disc.mat", sun.color, StarGlow);
     }
 
     static void BuildFrontBeam()
@@ -138,7 +138,7 @@ public static class StarAndBeam
         lens.transform.localScale = new Vector3(0.44f, 0.24f, 1f);
         var lensR = lens.GetComponent<Renderer>();
         lensR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        lensR.sharedMaterial = Mat("Assets/Materials/Beam_Lens.mat", BeamColor, BeamColor * 6f);
+        lensR.sharedMaterial = Glow("Assets/Materials/Beam_Lens.mat", BeamColor, 6f);
 
         var lightGo = new GameObject("Beam Light");
         lightGo.transform.SetParent(rig.transform, false);
@@ -161,6 +161,14 @@ public static class StarAndBeam
         Undo.RecordObject(l, "Lamp boost");
         l.intensity = LampIntensity;
         l.range = LampRange;
+        // The bulb's lit-with-emission material rendered dark; make it a self-lit glow like the star.
+        var bulb = lamp.transform.parent != null ? lamp.transform.parent.Find("Bulb") : null;
+        if (bulb != null)
+        {
+            var br = bulb.GetComponent<Renderer>();
+            Undo.RecordObject(br, "Lamp bulb");
+            br.sharedMaterial = Glow("Assets/Materials/Lamp_Bulb_Glow.mat", l.color, 5f);
+        }
         var sway = lamp.GetComponentInParent<LampSway>();
         if (sway != null) EditorUtility.SetDirty(sway); // LampSway reads the new intensity on Play
     }
@@ -176,6 +184,31 @@ public static class StarAndBeam
         }
         if (b == null && platform.TryGetComponent<Renderer>(out var own)) b = own.bounds;
         return b ?? new Bounds(platform.position, new Vector3(10f, 0.2f, 10f));
+    }
+
+    /// <summary>
+    /// Self-lit glow: URP Unlit with an HDR colour, so it's bright from every side whatever the
+    /// lighting, and bloom turns it into a glow. (Lit + emission came out black on the star.)
+    /// Re-applied on every run, so an old dark material gets fixed too.
+    /// </summary>
+    static Material Glow(string path, Color color, float hdrIntensity)
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(shader) { name = System.IO.Path.GetFileNameWithoutExtension(path) };
+            if (!AssetDatabase.IsValidFolder("Assets/Materials")) AssetDatabase.CreateFolder("Assets", "Materials");
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        Undo.RecordObject(mat, "Glow material");
+        mat.shader = shader;
+        var hdr = new Color(color.r * hdrIntensity, color.g * hdrIntensity, color.b * hdrIntensity, 1f);
+        mat.SetColor("_BaseColor", hdr);
+        mat.SetColor("_Color", hdr);
+        mat.SetTexture("_BaseMap", null);
+        EditorUtility.SetDirty(mat);
+        return mat;
     }
 
     static Material Mat(string path, Color color, Color emission)
