@@ -367,3 +367,6 @@ FodyWeavers.xsd
 /Assets/TextMesh Pro/Examples & Extras
 /Assets/Real Stars Skybox
 /Assets/YughuesFreeMetalMaterials
+
+# In-game dev notes (F1): screenshots + snapshots for Claude Code
+.devnotes/
