@@ -363,6 +363,8 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.Fasteners: return "Bolt";
             case ItemType.Gold: return Sporkconium.Revealed ? "Au" : "Sp";
             case ItemType.Copper: return "Cu";
+            case ItemType.MetalSheet: return Sporkconium.Revealed ? "St" : "Sh";
+            case ItemType.Wire: return "Wire";
         }
         return type.ToString().Substring(0, 2);
     }
@@ -399,6 +401,8 @@ public class InventoryPanel : MonoBehaviour
             case ItemType.Fasteners: return new Color(0.48f, 0.52f, 0.58f); // gunmetal, like the wreckage now
             case ItemType.Gold: return new Color(1f, 0.78f, 0.25f);
             case ItemType.Copper: return new Color(0.85f, 0.45f, 0.25f);
+            case ItemType.MetalSheet: return new Color(0.62f, 0.66f, 0.72f);
+            case ItemType.Wire: return new Color(1f, 0.6f, 0.35f);
         }
         return Color.white;
     }
