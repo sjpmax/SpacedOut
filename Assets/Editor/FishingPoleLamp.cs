@@ -26,8 +26,8 @@ public static class FishingPoleLamp
 
     // ---- light ----
     static readonly Color BulbColor = new Color(1.00f, 0.80f, 0.55f);
-    const float LightIntensity = 4f;
-    const float LightRange = 14f;
+    const float LightIntensity = 9f;
+    const float LightRange = 20f;
     const float BulbGlow = 4f; // HDR emission so bloom makes the bulb glow
 
     static readonly Color PoleColor = new Color(0.18f, 0.18f, 0.20f);
