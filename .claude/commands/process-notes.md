@@ -11,10 +11,9 @@ Each note is a pair in `.devnotes/` at the project root:
 The game shows each note's `status` and `reply` live in a panel, so Jonny can see what you are doing. Keep them current:
 `new` (sent) → `seen` → `working` → `done` or `question`. Write each change as soon as it happens, editing only those two fields.
 
-First set every `"new"` note to `"seen"`, so Jonny knows you have them. Then for each one, oldest first:
+Handle every note whose `status` is `"new"` or `"seen"` (the watcher script marks notes `"seen"` before starting you). First set any `"new"` ones to `"seen"`. Then for each one, oldest first:
 
 0. Set `status` to `"working"`.
-
 1. Read the note and look at the screenshot. Use the snapshot to understand the exact moment: positions, velocities, boot state, oxygen, tutorial step, and especially `recentErrors`.
 2. If `snapshot.gitCommit` differs from the current HEAD, keep in mind the code may have moved since.
 3. Find the code or data causing it under `Assets/` and make the smallest fix that does what the note asks. Prefer tuning values, JSON text or ScriptableObjects when that is enough, because those don't need a script reload.
