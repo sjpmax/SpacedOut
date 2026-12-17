@@ -262,7 +262,7 @@ public class DevNotes : MonoBehaviour
                 GUILayout.Label("Claude: " + n.reply, wrap);
             else if ((n.status == "new" || n.status == "seen") && watcherState == "off"
                      && Time.unscaledTime - n.createdAt > 5 && Time.unscaledTime - n.createdAt < 9000)
-                GUILayout.Label("Watcher is off. Start it from Spaced Out > Dev Notes > Start Watcher.", wrap);
+                GUILayout.Label("Saved. Ask Claude in chat to summarize your notes after playing.", wrap);
             GUILayout.Space(6);
         }
         GUILayout.EndScrollView();
