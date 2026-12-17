@@ -6,8 +6,8 @@ using UnityEngine;
 /// Menu: Spaced Out > Build Star and Front Beam.
 ///
 /// Lighting pass two, after the fishing-pole lamp:
-///  - "Aquatica's Sun": the old Sun switched back on, dimmer and warmer, shining from behind and
-///    to the left. Story-wise it's the star the water planet orbited; you're drifting away from it
+///  - "Aquatica's Sun": the old Sun switched back on, dimmer and warmer, low off the left side
+///    and slightly behind, so it's easy to see. Story-wise it's the star the water planet orbited; you're drifting away from it
 ///    toward the Federation Hub. A glowing disc marks it in the sky.
 ///  - "Front Beam": a spotlight on the front edge of the deck, lighting debris as it comes in.
 ///  - The fishing-pole lamp gets brighter and reaches further.
@@ -17,13 +17,13 @@ using UnityEngine;
 public static class StarAndBeam
 {
     // ---- distant star ----
-    // Direction the light travels: forward (+Z, the way you're heading), a bit right and down,
-    // so the star itself sits behind-left and above.
-    static readonly Vector3 StarLightDirection = new Vector3(0.45f, -0.5f, 1f);
+    // Direction the light travels. The star sits off your left side, a little behind and low
+    // (about 15 degrees up), so you see it whenever you glance left, but you're never heading at it.
+    static readonly Vector3 StarLightDirection = new Vector3(1f, -0.28f, 0.3f);
     static readonly Color StarColor = new Color(1.00f, 0.86f, 0.70f);
     const float StarIntensity = 1.6f;       // was 3.2 as a near sun; this one is far away
     const float StarDiscDistance = 850f;    // inside the camera's 1000 far clip
-    const float StarDiscSize = 22f;
+    const float StarDiscSize = 38f;          // about 2.5 degrees across: clearly a sun, not a star
     const float StarGlow = 25f;             // HDR emission so bloom blows it out into a star
 
     // ---- front beam ----
